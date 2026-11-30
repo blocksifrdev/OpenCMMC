@@ -78,3 +78,7 @@ Free and open source under [Apache 2.0](LICENSE). © 2026 BlockSiFr.
 ## Product evolution: guided requirement-to-evidence workflow
 
 User feedback is shaping a guided workflow that connects authoritative requirements, plain-English explanations, implementation steps, evidence suggestions, evidence records, and review findings. The proposed design also connects SSP/policy statements and evidence collection through shared traceability, without treating policy text or file integrity as proof of effectiveness. This is a product specification, not a shipped feature. See [Guided Requirement-to-Evidence Workbench](docs/GUIDED_REQUIREMENT_EVIDENCE_WORKBENCH.md).
+
+## Engineering quality standard
+
+OpenCMMC engineering is governed by the [Engineering Quality Constitution](docs/ENGINEERING_QUALITY_CONSTITUTION.md). It defines ten independent, evidence-backed quality gates for the entire platform. A dimension that has not been demonstrated is **NOT VERIFIED**; quality is not averaged, and no feature is production-ready until applicable gates and protected release approvals are satisfied.
