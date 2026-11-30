@@ -73,3 +73,8 @@ New OpenCMMC releases use the `opencmmc` command and distribution filenames excl
 [Contribute](CONTRIBUTING.md) · [Report a security issue](SECURITY.md) · [Air-gapped use](docs/CMMC_AIRGAP.md) · [Previous releases](https://github.com/blocksifrdev/OpenCMMC/releases)
 
 Free and open source under [Apache 2.0](LICENSE). © 2026 BlockSiFr.
+
+
+## Product evolution: guided requirement-to-evidence workflow
+
+User feedback is shaping a guided workflow that connects authoritative requirements, plain-English explanations, implementation steps, evidence suggestions, evidence records, and review findings. The proposed design also connects SSP/policy statements and evidence collection through shared traceability, without treating policy text or file integrity as proof of effectiveness. This is a product specification, not a shipped feature. See [Guided Requirement-to-Evidence Workbench](docs/GUIDED_REQUIREMENT_EVIDENCE_WORKBENCH.md).
