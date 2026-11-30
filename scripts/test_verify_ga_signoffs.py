@@ -119,12 +119,17 @@ class GAAttestationTests(unittest.TestCase):
         (self.keys / "accessibility-review.pub.pem").unlink()
         self.assertEqual(1, self.verify())
 
-    def test_sbom_append_does_not_change_archive_fingerprint(self):
-        sbom = b"synthetic"
-        (self.dist / "SBOM.spdx.json").write_bytes(sbom)
-        with (self.dist / "SHA256SUMS").open("a") as out:
-            out.write(f"{hashlib.sha256(sbom).hexdigest()}  SBOM.spdx.json\n")
+    def test_nonarchive_assets_do_not_change_archive_fingerprint(self):
+        (self.dist / "SBOM.spdx.json").write_bytes(b"synthetic")
         self.assertEqual(self.fingerprint, gate.archive_fingerprint(self.dist, VERSION))
+
+    def test_extra_archive_and_checksum_are_rejected(self):
+        extra = self.dist / f"opencmmc-{VERSION}-linux-riscv64.tar.gz"
+        extra.write_bytes(b"unapproved executable archive")
+        with (self.dist / "SHA256SUMS").open("a") as out:
+            out.write(f"{hashlib.sha256(extra.read_bytes()).hexdigest()}  {extra.name}\n")
+        with self.assertRaisesRegex(gate.GateFailure, "unexpected GA archive"):
+            gate.archive_fingerprint(self.dist, VERSION)
 
 
 if __name__ == "__main__":

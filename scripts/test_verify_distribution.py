@@ -69,6 +69,19 @@ class BrandGuardTests(unittest.TestCase):
                 )
             (folder / "SHA256SUMS").write_text("".join(manifest_lines))
             self.assertEqual([], verify_artifacts(folder, version))
+
+            extra = folder / f"opencmmc-{version}-linux-riscv64.tar.gz"
+            extra.write_bytes(b"unapproved executable archive")
+            with (folder / "SHA256SUMS").open("a") as manifest:
+                manifest.write(
+                    f"{hashlib.sha256(extra.read_bytes()).hexdigest()}  {extra.name}\n"
+                )
+            issues = verify_artifacts(folder, version)
+            self.assertTrue(any("unexpected release archive" in x for x in issues))
+            self.assertTrue(any("unexpected SHA256SUMS entry" in x for x in issues))
+
+            extra.unlink()
+            (folder / "SHA256SUMS").write_text("".join(manifest_lines))
             target = folder / f"opencmmc-{version}-windows-arm64.zip"
             target.write_bytes(target.read_bytes() + b"tampered")
             self.assertTrue(any("SHA256 mismatch" in x for x in verify_artifacts(folder, version)))

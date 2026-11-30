@@ -14,10 +14,10 @@ import sys
 import tarfile
 import zipfile
 
+from release_artifacts import ARCHIVE_SUFFIXES, PLATFORMS, archive_name, archive_names
+
 ROOT = Path(__file__).resolve().parent.parent
 RETIRED = "free" + "compliance"
-PLATFORMS = (("windows", "arm64"), ("windows", "amd64"),
-             ("linux", "arm64"), ("linux", "amd64"))
 
 
 def scan_retired_text(path: str, content: bytes) -> list[str]:
@@ -119,11 +119,15 @@ def verify_artifacts(folder: Path, version: str) -> list[str]:
         if name in hashes:
             issues.append(f"duplicate SHA256SUMS entry: {name}")
         hashes[name] = digest
-    expected = set()
+    expected = set(archive_names(version))
+    present = {
+        path.name for path in folder.iterdir()
+        if path.name.endswith(ARCHIVE_SUFFIXES)
+    }
+    for name in sorted(present - expected):
+        issues.append(f"unexpected release archive: {name}")
     for system, arch in PLATFORMS:
-        name = f"opencmmc-{version}-{system}-{arch}" + (
-            ".zip" if system == "windows" else ".tar.gz")
-        expected.add(name)
+        name = archive_name(version, system, arch)
         archive = folder / name
         if not archive.is_file():
             issues.append(f"missing archive: {name}")
@@ -135,8 +139,10 @@ def verify_artifacts(folder: Path, version: str) -> list[str]:
             issues.extend(verify_archive(archive, version, system, arch))
         except (OSError, ValueError, zipfile.BadZipFile, tarfile.TarError) as exc:
             issues.append(f"archive unreadable: {name}: {exc}")
-    if not expected.issubset(hashes):
+    if expected - set(hashes):
         issues.append("checksum manifest is missing one or more platforms")
+    for name in sorted(set(hashes) - expected):
+        issues.append(f"unexpected SHA256SUMS entry: {name}")
     return issues
 
 
@@ -145,11 +151,19 @@ def main() -> int:
     parser.add_argument("--source", action="store_true", help="check current tracked repo")
     parser.add_argument("--artifacts", type=Path, help="directory of built archives")
     parser.add_argument("--version", help="release version for --artifacts")
+    parser.add_argument("--print-archive-names", action="store_true",
+                        help="print the canonical archive allowlist")
     args = parser.parse_args()
-    if not args.source and not args.artifacts:
+    if not args.source and not args.artifacts and not args.print_archive_names:
         parser.error("choose --source and/or --artifacts")
-    if args.artifacts and not args.version:
-        parser.error("--artifacts requires --version")
+    if (args.artifacts or args.print_archive_names) and not args.version:
+        parser.error("--artifacts and --print-archive-names require --version")
+    if args.print_archive_names:
+        if args.source or args.artifacts:
+            parser.error("--print-archive-names must be used alone")
+        for name in archive_names(args.version):
+            print(name)
+        return 0
     issues = []
     if args.source:
         issues.extend(verify_source(ROOT))
