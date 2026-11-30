@@ -70,25 +70,36 @@ jobs:
         run: |
           set -euo pipefail
           python3 scripts/create_sbom.py --version "$RELEASE_VERSION" --source-sha "$GITHUB_SHA" --out dist/SBOM.spdx.json
-          (cd dist && sha256sum SBOM.spdx.json >> SHA256SUMS && sha256sum SHA256SUMS > SHA256SUMS.sha256)
+          (cd dist && sha256sum SHA256SUMS > SHA256SUMS.sha256)
           (cd dist && sha256sum -c SHA256SUMS && sha256sum -c SHA256SUMS.sha256)
       - name: Verify OpenCMMC-only archive contents and manifest
         run: python3 scripts/verify_distribution.py --artifacts dist --version "$RELEASE_VERSION"
+      - name: Select the exact release archives
+        id: release-archives
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive_names_output="$(python3 scripts/verify_distribution.py \
+            --version "$RELEASE_VERSION" --print-archive-names)"
+          mapfile -t archive_names <<< "$archive_names_output"
+          test "${#archive_names[@]}" -eq 4
+          {
+            echo 'paths<<EOF'
+            printf 'dist/%s\n' "${archive_names[@]}"
+            echo EOF
+          } >> "$GITHUB_OUTPUT"
       - name: Sign exact release archive provenance with GitHub OIDC
         id: provenance
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: |
-            dist/opencmmc-*.zip
-            dist/opencmmc-*.tar.gz
+            ${{ steps.release-archives.outputs.paths }}
             dist/SBOM.spdx.json
       - name: Sign SBOM predicate against shipped archives
         id: sbom-attestation
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
-          subject-path: |
-            dist/opencmmc-*.zip
-            dist/opencmmc-*.tar.gz
+          subject-path: ${{ steps.release-archives.outputs.paths }}
           sbom-path: dist/SBOM.spdx.json
       - name: Preserve Sigstore signing bundles for offline verification
         shell: bash
@@ -101,7 +112,6 @@ jobs:
           test -s "$SBOM_BUNDLE"
           cp "$PROVENANCE_BUNDLE" dist/opencmmc-provenance.sigstore.json
           cp "$SBOM_BUNDLE" dist/opencmmc-sbom.sigstore.json
-          (cd dist && sha256sum opencmmc-*.sigstore.json >> SHA256SUMS && sha256sum SHA256SUMS > SHA256SUMS.sha256)
           (cd dist && sha256sum -c SHA256SUMS && sha256sum -c SHA256SUMS.sha256)
       - name: Independently verify GitHub/Sigstore identity of signed GA drill archives
         env:
@@ -120,7 +130,12 @@ jobs:
               statement = json.loads(base64.b64decode(envelope['payload']))
               print(f'{kind} predicate: {statement.get("predicateType")}, subjects: {[x.get("name") for x in statement.get("subject",[])]}')
           PY
-          for archive in dist/opencmmc-*.zip dist/opencmmc-*.tar.gz; do
+          archive_names_output="$(python3 scripts/verify_distribution.py \
+            --version "$RELEASE_VERSION" --print-archive-names)"
+          mapfile -t archive_names <<< "$archive_names_output"
+          test "${#archive_names[@]}" -eq 4
+          for name in "${archive_names[@]}"; do
+            archive="dist/$name"
             gh attestation verify "$archive" \
               --repo "$GITHUB_REPOSITORY" \
               --bundle dist/opencmmc-provenance.sigstore.json \
@@ -290,6 +305,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          python3 scripts/verify_distribution.py \
+            --artifacts dist --version v1.0.0-rc.11
           cd dist
           sha256sum -c SHA256SUMS
           sha256sum -c SHA256SUMS.sha256
@@ -311,8 +328,16 @@ jobs:
             echo 'Release candidate already exists; refusing to replace.' >&2
             exit 1
           fi
+          archive_names_output="$(python3 scripts/verify_distribution.py \
+            --version v1.0.0-rc.11 --print-archive-names)"
+          mapfile -t archive_names <<< "$archive_names_output"
+          test "${#archive_names[@]}" -eq 4
+          archives=()
+          for name in "${archive_names[@]}"; do
+            archives+=("dist/$name")
+          done
           gh release create v1.0.0-rc.11 \
-            dist/opencmmc-v1.0.0-rc.11-*.zip dist/opencmmc-v1.0.0-rc.11-*.tar.gz \
+            "${archives[@]}" \
             dist/SHA256SUMS dist/SHA256SUMS.sha256 dist/SBOM.spdx.json \
             dist/opencmmc-provenance.sigstore.json dist/opencmmc-sbom.sigstore.json \
             --repo "$GITHUB_REPOSITORY" \

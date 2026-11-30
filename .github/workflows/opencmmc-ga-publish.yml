@@ -95,7 +95,12 @@ jobs:
           set -euo pipefail
           (cd dist && sha256sum -c SHA256SUMS && sha256sum -c SHA256SUMS.sha256)
           python3 scripts/verify_distribution.py --artifacts dist --version v1.0.0
-          for archive in dist/opencmmc-*.zip dist/opencmmc-*.tar.gz; do
+          archive_names_output="$(python3 scripts/verify_distribution.py \
+            --version v1.0.0 --print-archive-names)"
+          mapfile -t archive_names <<< "$archive_names_output"
+          test "${#archive_names[@]}" -eq 4
+          for name in "${archive_names[@]}"; do
+            archive="dist/$name"
             gh attestation verify "$archive" --repo "$GITHUB_REPOSITORY" \
               --bundle dist/opencmmc-provenance.sigstore.json \
               --predicate-type https://slsa.dev/provenance/v1 --format json > /dev/null
@@ -133,8 +138,16 @@ jobs:
             echo "GA BLOCKED: v1.0.0 already exists; never overwrite an existing tag" >&2
             exit 1
           fi
+          archive_names_output="$(python3 scripts/verify_distribution.py \
+            --version v1.0.0 --print-archive-names)"
+          mapfile -t archive_names <<< "$archive_names_output"
+          test "${#archive_names[@]}" -eq 4
+          archives=()
+          for name in "${archive_names[@]}"; do
+            archives+=("dist/$name")
+          done
           gh release create v1.0.0 \
-            dist/opencmmc-v1.0.0-*.zip dist/opencmmc-v1.0.0-*.tar.gz \
+            "${archives[@]}" \
             dist/SHA256SUMS dist/SHA256SUMS.sha256 dist/SBOM.spdx.json \
             dist/opencmmc-provenance.sigstore.json dist/opencmmc-sbom.sigstore.json \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
@@ -150,6 +163,17 @@ jobs:
           mkdir "$RUNNER_TEMP/ga-publication-verify"
           gh release download v1.0.0 --repo "$GITHUB_REPOSITORY" \
             --dir "$RUNNER_TEMP/ga-publication-verify"
+          archive_names_output="$(python3 scripts/verify_distribution.py \
+            --version v1.0.0 --print-archive-names)"
+          mapfile -t archive_names <<< "$archive_names_output"
+          test "${#archive_names[@]}" -eq 4
+          expected_assets=("${archive_names[@]}" SHA256SUMS SHA256SUMS.sha256 \
+            SBOM.spdx.json opencmmc-provenance.sigstore.json \
+            opencmmc-sbom.sigstore.json)
+          diff -u \
+            <(printf '%s\n' "${expected_assets[@]}" | LC_ALL=C sort) \
+            <(find "$RUNNER_TEMP/ga-publication-verify" -mindepth 1 -maxdepth 1 \
+              -printf '%f\n' | LC_ALL=C sort)
           (cd "$RUNNER_TEMP/ga-publication-verify" && \
             sha256sum -c SHA256SUMS && sha256sum -c SHA256SUMS.sha256)
           python3 scripts/verify_distribution.py \
@@ -159,8 +183,8 @@ jobs:
             --dist "$RUNNER_TEMP/ga-publication-verify" \
             --records-dir "$RUNNER_TEMP/ga-independent-approval/records" \
             --trust-dir "$RUNNER_TEMP/ga-independent-approval/trusted"
-          for archive in "$RUNNER_TEMP"/ga-publication-verify/opencmmc-*.zip \
-                         "$RUNNER_TEMP"/ga-publication-verify/opencmmc-*.tar.gz; do
+          for name in "${archive_names[@]}"; do
+            archive="$RUNNER_TEMP/ga-publication-verify/$name"
             gh attestation verify "$archive" --repo "$GITHUB_REPOSITORY" \
               --bundle "$RUNNER_TEMP/ga-publication-verify/opencmmc-provenance.sigstore.json" \
               --predicate-type https://slsa.dev/provenance/v1 --format json > /dev/null
