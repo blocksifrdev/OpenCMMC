@@ -11,7 +11,6 @@ import (
     "errors"
     "flag"
     "fmt"
-    "html/template"
     "io"
     "net"
     "net/http"
@@ -44,6 +43,9 @@ type localUIControl struct {
 }
 type localUIPage struct {
     CSRF, Scope, Mode, Selected, SelectedText, SelectedStatus, Summary, Version string
+    Level, RequirementCount, SelectedIndex, MissingCatalogCount int
+    NextControl string
+    Metrics []localUIMetric
     Controls []localUIControl
     Objectives []cmmc.ObjectiveItem
     Basic *cmmc.Control
@@ -363,7 +365,7 @@ func (u *localUI) ServeHTTP(w http.ResponseWriter,r *http.Request) {
 func (u *localUI) create(r *http.Request) error {
     s,err:=u.state();if err!=nil{return err}
     if s.Mode!=""{return errors.New("workspace already exists; use a separate --data-dir for another assessment")}
-    level,err:=strconv.Atoi(r.FormValue("level"));if err!=nil{return err}
+    level,err:=strconv.Atoi(r.FormValue("level"));if err!=nil || (level!=1 && level!=2){return errors.New("Choose Level 1 or Level 2 to start your assessment.")}
     scope:=strings.TrimSpace(r.FormValue("scope"))
     if level==2 {
         w,e:=cmmc.NewObjectiveWorkspace(level,scope);if e!=nil{return e}
@@ -504,10 +506,11 @@ func (u *localUI) export(w http.ResponseWriter,r *http.Request) error {
 }
 func (u *localUI) view(w http.ResponseWriter,r *http.Request) error {
     state,err:=u.state();if err!=nil{return err}
-    p:=localUIPage{CSRF:u.secret,Version:releaseVersion,Mode:state.Mode,HasWorkspace:state.Mode!=""}
+    p:=localUIPage{CSRF:u.secret,Version:releaseVersion,Mode:state.Mode,Level:state.Level,HasWorkspace:state.Mode!=""}
     if !p.HasWorkspace{return uiHTML.Execute(w,p)}
-    _,statuses,summary,err:=u.assessed();if err!=nil{return err}
+    report,statuses,summary,err:=u.assessed();if err!=nil{return err}
     p.Summary=summary
+    p.Metrics,p.MissingCatalogCount=uiMetrics(report)
     sel:=r.URL.Query().Get("control")
     if state.Mode=="basic"{
         ws,e:=u.readBasic();if e!=nil{return e}
@@ -517,6 +520,8 @@ func (u *localUI) view(w http.ResponseWriter,r *http.Request) error {
             p.Controls=append(p.Controls,localUIControl{ID:c.ID,Description:c.Family,Status:statuses[c.ID]})
             if sel==c.ID || sel=="" && i==0 {
                 p.Selected=c.ID;p.SelectedText=c.Family;p.SelectedStatus=statuses[c.ID]
+                p.SelectedIndex=i+1
+                if i+1<len(ws.Controls){p.NextControl=ws.Controls[i+1].ID}
                 copy:=c;p.Basic=&copy
             }
         }
@@ -528,11 +533,14 @@ func (u *localUI) view(w http.ResponseWriter,r *http.Request) error {
             p.Controls=append(p.Controls,localUIControl{ID:c.ID,Description:c.RequirementText,Status:statuses[c.ID]})
             if sel==c.ID || sel=="" && i==0{
                 p.Selected=c.ID;p.SelectedText=c.RequirementText;p.SelectedStatus=statuses[c.ID]
+                p.SelectedIndex=i+1
+                if i+1<len(ws.Controls){p.NextControl=ws.Controls[i+1].ID}
                 p.Objectives=c.Objectives
                 p.MissingCatalog=len(c.Objectives)==0
             }
         }
     }
+    p.RequirementCount=len(p.Controls)
     w.Header().Set("Content-Type","text/html; charset=utf-8")
     return uiHTML.Execute(w,p)
 }
@@ -576,79 +584,3 @@ func cmmcUICommand(args []string,out io.Writer) error {
     }
     return server.Serve(ln)
 }
-
-// No external scripts, remote fonts, CDN dependencies, or browser network requests.
-var uiHTML=template.Must(template.New("ui").Parse(`<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>OpenCMMC | Offline CMMC workbench</title>
-<style>
-:root{font:16px system-ui,sans-serif;color:#1e2c3c;background:#f5f7fb}*{box-sizing:border-box}
-body{margin:0}.top{background:#102440;color:white;padding:22px 30px}.top h1{margin:4px 0;font-size:24px}
-main{max-width:1300px;margin:auto;padding:20px}.intro,.panel{background:white;border:1px solid #dce3ec;border-radius:12px;padding:20px;margin-bottom:15px}
-a{color:#13579c}button{border:0;background:#1554a0;color:white;border-radius:7px;padding:11px 15px;cursor:pointer}
-input,select,textarea{font:inherit;border:1px solid #abb9c7;border-radius:6px;padding:9px;width:100%;max-width:550px}
-textarea{min-height:72px}.muted{color:#506075;font-size:14px}.grid{display:grid;grid-template-columns:minmax(230px,310px) 1fr;gap:18px}
-.sidebar{max-height:70vh;overflow:auto}.control{display:block;padding:9px 6px;border-bottom:1px solid #e4e9ef;font-size:13px}
-label{display:block;margin-top:12px;font-weight:600}form{padding:15px 0;border-top:1px solid #e1e7ef}
-.item{padding:16px;border:1px solid #e2e7ee;border-radius:9px;margin:12px 0}small{color:#4d5c6e}
-.optional-services{border-color:#cfc7b8;background:#fffdfa}.service-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.service-card{padding:15px;border:1px solid #ded7cd;border-radius:10px;background:#fff}.service-card h3{margin:0;font-size:17px}.service-card p{font-size:14px;line-height:1.5}.service-card a{font-weight:650}@media(max-width:900px){.service-grid{grid-template-columns:1fr}}
-@media(max-width:740px){.grid{grid-template-columns:1fr}.sidebar{max-height:250px}}
-</style></head><body><header class="top"><div>BLOCKSIFR / OPEN SOURCE</div><h1>OpenCMMC</h1><div>Local CMMC evidence workbench | No subscription, no cloud</div></header>
-<main><div class="intro"><small>OpenCMMC build: <strong>{{.Version}}</strong></small><p><strong>Readiness, not certification.</strong> Reviewer decisions and matching hashes do not establish security control effectiveness. No SPRS submission, C3PAO accreditation or government endorsement. Keep CUI inside an approved boundary.</p></div>
-{{if not .HasWorkspace}}
-<section class="panel"><h2>Create an offline assessment</h2><p>Choose your baseline and name the actual system or enclave boundary. Your data will stay on this device.</p>
-<form method="post" action="/create"><input type="hidden" name="csrf" value="{{.CSRF}}">
-<label>CMMC level<select name="level"><option value="2">Level 2, 110 requirements</option><option value="1">Level 1, 15 safeguarding items</option></select></label>
-<label>System / enclave scope<input name="scope" maxlength="256" required placeholder="Example: Nonproduction demo enclave"></label>
-<p><button type="submit">Create assessment</button></p></form></section>
-{{else}}
-<section class="panel"><h2>{{.Scope}}</h2><p class="muted">{{.Summary}}</p>
-<p><a href="/export">Export local JSON findings</a> | <small>Results must be independently reviewed before external use.</small></p>
-{{if .IsObjective}}
-<details><summary><strong>Import NIST assessment objectives from the official CSV (Level 2)</strong></summary>
-<p class="muted">Obtain the official NIST SP 800-171A supplemental CSV and expected digest independently, using an approved staging process. This importer does not reconcile the CSV with the authoritative PDF. Import is blocked after decisions have been recorded.</p>
-<form method="post" action="/import" enctype="multipart/form-data"><input type="hidden" name="csrf" value="{{.CSRF}}">
-<label>Official NIST CSV<input type="file" name="catalog" accept=".csv,text/csv" required></label>
-<label>Independently verified SHA-256<input name="expected_sha256" required pattern="[0-9a-f]{64}" maxlength="64"></label>
-<p><button type="submit">Import objective catalog</button></p></form></details>
-{{end}}</section>
-<div class="grid"><aside class="panel sidebar"><h2>Requirements</h2>{{range .Controls}}<a class="control" href="/?control={{.ID}}"><strong>{{.ID}}</strong> | {{.Status}}</a>{{end}}</aside>
-<section class="panel"><h2>Requirement {{.Selected}}</h2><p>{{.SelectedText}}</p><p><strong>Status: {{.SelectedStatus}}</strong></p>
-{{if .IsObjective}}
-{{if .MissingCatalog}}<p>Objective list missing. Import the official version-pinned CSV to work at objective level. This requirement is not established.</p>{{end}}
-{{range .Objectives}}
-<div class="item"><h3>{{.ID}}</h3><p>{{.Statement}}</p><p>Current reviewer decision: <strong>{{.Decision}}</strong></p>
-<form method="post" action="/decide"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="control" value="{{$.Selected}}"><input type="hidden" name="objective" value="{{.ID}}">
-<label>Assessment decision<select name="decision"><option value="UNASSESSED" {{if eq .Decision "UNASSESSED"}}selected{{end}}>UNASSESSED</option><option value="ASSERTED_MET" {{if eq .Decision "ASSERTED_MET"}}selected{{end}}>Reviewer asserts met</option><option value="ASSERTED_NOT_MET" {{if eq .Decision "ASSERTED_NOT_MET"}}selected{{end}}>Reviewer reports gap</option><option value="NOT_APPLICABLE" {{if eq .Decision "NOT_APPLICABLE"}}selected{{end}}>Applicability review required</option></select></label>
-<label>Method<select name="method"><option value="">Select method</option><option value="EXAMINE" {{if eq .Method "EXAMINE"}}selected{{end}}>EXAMINE</option><option value="INTERVIEW" {{if eq .Method "INTERVIEW"}}selected{{end}}>INTERVIEW</option><option value="TEST" {{if eq .Method "TEST"}}selected{{end}}>TEST</option></select></label>
-<label>Reviewer<input name="reviewer" value="{{.Reviewer}}" maxlength="256"></label>
-<label>Reason / test observation<textarea name="rationale" maxlength="2048">{{.Rationale}}</textarea></label>
-<p><button type="submit">Save objective decision</button></p></form>
-<form method="post" action="/evidence" enctype="multipart/form-data"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="control" value="{{$.Selected}}"><input type="hidden" name="objective" value="{{.ID}}">
-<label>Attach local evidence file (up to 10 MiB)<input type="file" name="file" required></label><p><button type="submit">Attach evidence locally</button></p></form>
-<p class="muted">{{len .Evidence}} local evidence reference(s). Attachment integrity alone does not prove effectiveness.</p></div>
-{{end}}
-{{else}}
-{{with .Basic}}
-<form method="post" action="/decide"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="control" value="{{$.Selected}}">
-<label>Reviewer assertion<select name="decision"><option value="UNASSESSED" {{if eq .Claim "UNASSESSED"}}selected{{end}}>UNASSESSED</option><option value="IMPLEMENTED" {{if eq .Claim "IMPLEMENTED"}}selected{{end}}>Reviewer asserts implemented</option><option value="GAP" {{if eq .Claim "GAP"}}selected{{end}}>Reported gap</option><option value="NOT_APPLICABLE" {{if eq .Claim "NOT_APPLICABLE"}}selected{{end}}>Scope review required</option></select></label>
-<label>Reviewer<input name="reviewer" value="{{.Reviewer}}" maxlength="256"></label>
-<label>Reason / observation<textarea name="rationale" maxlength="2048">{{.Rationale}}</textarea></label>
-<p><button type="submit">Save requirement review</button></p></form>
-<form method="post" action="/evidence" enctype="multipart/form-data"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="control" value="{{$.Selected}}">
-<label>Attach local evidence file (up to 10 MiB)<input type="file" name="file" required></label><p><button type="submit">Attach evidence locally</button></p></form>
-<p class="muted">{{len .Evidence}} local evidence reference(s).</p>
-{{end}}
-{{end}}
-</section></div>
-<section class="panel optional-services" aria-label="Optional BlockSiFr services">
-<h2>Want to go further?</h2>
-<p>OpenCMMC's local readiness assessment remains free. These are <strong>optional, separately operated BlockSiFr services</strong>, not required to complete your report.</p>
-<div class="service-grid">
-<article class="service-card"><h3>CortexTrace</h3><p><strong>Fixing findings with an AI coding assistant?</strong> Explore governed coding sessions, change-impact review and execution evidence before merge or deployment.</p><p><a href="/handoff?service=cortextrace">Prepare a private CortexTrace request</a> | <a href="https://exchange.blocksifr.com/solutions/software-delivery-governance" target="_blank" rel="noopener noreferrer">Service overview</a></p></article>
-<article class="service-card"><h3>BlockSiFr Control</h3><p><strong>Should agents be allowed to make changes?</strong> Explore runtime authority, constraints, human step-up decisions and execution receipts for consequential actions.</p><p><a href="/handoff?service=control">Prepare a private Control request</a> | <a href="https://www.blocksifr.com/control" target="_blank" rel="noopener noreferrer">Service overview</a></p></article>
-<article class="service-card"><h3>BLAKE</h3><p><strong>Could there be more high-impact vulnerabilities?</strong> Explore deeper, consequence-focused security discovery and validation beyond the OpenCMMC readiness review.</p><p><a href="/handoff?service=blake">Prepare a private BLAKE request</a> | <a href="https://www.blocksifr.com/" target="_blank" rel="noopener noreferrer">Service overview</a></p></article>
-</div>
-<p class="muted"><strong>Your data stays here.</strong> No workspace, control identifier, evidence, file path or report is sent to these sites by OpenCMMC. Links open external websites <em>only when you choose them</em> and require network access. Before providing any CUI, sensitive files or repository access to a service, obtain your organization's authorization. These links do not start a coding session, enforce a policy, or run a vulnerability scan.</p>
-</section>{{end}}
-<footer class="muted">OpenCMMC by BlockSiFr | Offline-first | Not an approved assessment methodology or government certification</footer></main></body></html>`))

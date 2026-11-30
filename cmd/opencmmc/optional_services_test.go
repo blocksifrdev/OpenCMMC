@@ -4,6 +4,7 @@ import (
     "encoding/json"
     "net/http"
     "net/url"
+    "regexp"
     "strings"
     "testing"
 
@@ -14,7 +15,7 @@ func TestOptionalServicesOnlyAfterWorkspaceAndNoAutomaticTransfer(t *testing.T) 
     u:=testUI(t)
     before:=uiRequest(t,u,"GET","/",nil,true,"")
     if before.Code!=http.StatusOK { t.Fatalf("start page status: %d",before.Code) }
-    if strings.Contains(before.Body.String(),`<section class="panel optional-services"`) { t.Fatal("outbound offers must wait until user creates a workspace") }
+    if strings.Contains(before.Body.String(),`id="optional-services"`) { t.Fatal("outbound offers must wait until user creates a workspace") }
 
     create:=uiRequest(t,u,"POST","/create",url.Values{
         "scope":{"Synthetic project, not real evidence"},
@@ -27,7 +28,8 @@ func TestOptionalServicesOnlyAfterWorkspaceAndNoAutomaticTransfer(t *testing.T) 
     if result.Code!=http.StatusOK { t.Fatalf("workbench: %d %s", result.Code,result.Body.String()) }
     page:=result.Body.String()
     for _, required:=range []string{
-        "Want to go further?",
+        `id="optional-services"`,
+        "About your data",
         "CortexTrace",
         "BlockSiFr Control",
         "BLAKE",
@@ -35,9 +37,12 @@ func TestOptionalServicesOnlyAfterWorkspaceAndNoAutomaticTransfer(t *testing.T) 
         "https://www.blocksifr.com/control",
         "https://www.blocksifr.com/",
         `target="_blank" rel="noopener noreferrer"`,
-        "No workspace, control identifier, evidence, file path or report is sent",
     } {
         if !strings.Contains(page,required) { t.Errorf("missing optional link or disclosure: %q",required) }
+    }
+    servicesTag:=regexp.MustCompile(`<details\b[^>]*\bid="optional-services"[^>]*>`).FindString(page)
+    if servicesTag=="" || regexp.MustCompile(`\sopen(?:\s|=|>)`).MatchString(servicesTag) {
+        t.Fatal("optional services must remain in a collapsed details element")
     }
     if strings.Contains(page,"Synthetic project, not real evidence") && strings.Contains(page,"?scope=") {
         t.Fatal("outbound query string must not include workspace scope")
