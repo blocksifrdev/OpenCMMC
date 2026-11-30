@@ -73,3 +73,14 @@ Each release requires Go unit tests, race tests, static analysis, adversarial te
 - https://csrc.nist.gov/pubs/sp/800/171/a/final
 - https://www.dcma.mil/DIBCAC/
 - https://pages.nist.gov/OSCAL/
+
+
+## Milestone F: Guided requirement-to-evidence workbench
+
+Feedback-informed design milestone (not shipped): reduce the burden on nontechnical operators by providing a source-linked, plain-English explanation of each verified requirement, implementation action steps, evidence suggestions, guided collection/review, and requirement-specific traceability. Integrate SSP/policy statements with evidence collection in a shared map while preserving separate evidence mappings and reviewer conclusions. A centralized evidence store must preserve provenance, integrity, scope, review history, and gaps, and reuse one artifact across multiple requirements without automatically promoting any requirement to met. Keep this local/offline-first, preserve workspace compatibility, and retain existing security and CUI handling warnings.
+
+**Design and acceptance specification:** [Guided Requirement-to-Evidence Workbench](GUIDED_REQUIREMENT_EVIDENCE_WORKBENCH.md). These capabilities are proposed; the document does not claim they have shipped.
+
+## Engineering quality gate
+
+All roadmap milestones and existing platform capabilities are subject to the [OpenCMMC Engineering Quality Constitution](ENGINEERING_QUALITY_CONSTITUTION.md). The ten quality dimensions are independent, non-compensatory gates. A roadmap item remains design/in-progress until implementation evidence, tests, reviews and applicable release approvals demonstrate the required criteria. This constitution does not imply that existing features have already passed a retrospective assessment.
