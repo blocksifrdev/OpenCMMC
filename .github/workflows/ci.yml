@@ -56,4 +56,14 @@ jobs:
           npm install --package-lock=false --ignore-scripts --no-audit --no-fund
           npx playwright install --with-deps chromium
       - name: Exercise real local browser, origin forwarding and export
+        env:
+          OPENCMMC_SCREENSHOT_DIR: test-results/ui
         run: OPENCMMC_BIN="$PWD/opencmmc-e2e" npm run test:browser
+      - name: Upload synthetic UI preview screenshots
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: opencmmc-ui-preview
+          path: test-results/ui
+          retention-days: 7
+          if-no-files-found: ignore

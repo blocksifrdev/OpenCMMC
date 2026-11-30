@@ -77,8 +77,9 @@ The workflow then:
   verifies six independently trusted Ed25519 approvals tied to the exact
   source and four archive byte hashes.
 - Creates **only a draft GitHub Release**, downloads every asset from
-  GitHub, revalidates checksum/manifest, independent approvals and signing
-  identity, and **only then** changes the draft to public `v1.0.0`.
+  GitHub, requires the exact four archives and five metadata assets,
+  revalidates checksum/manifest, independent approvals and signing identity,
+  and **only then** changes the draft to public `v1.0.0`.
 
 A failed gate must leave GA unpublished. If a draft release is created but
 a later check fails, the draft remains for authorized manual review; the

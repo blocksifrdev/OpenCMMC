@@ -96,6 +96,25 @@ func TestUILocalLevel1ReviewAndExport(t *testing.T){
     if report.OfficialSubmission!="NOT_PERFORMED"{t.Fatal("falsely claimed submission")}
     if !strings.Contains(export.Header().Get("Content-Disposition"),"attachment;"){t.Fatal("report should download")}
 }
+
+// A missing or invalid choice must not create a workspace. This is enforced
+// on the server as well as by the required browser radio group.
+func TestUICreationRequiresExplicitLevel(t *testing.T) {
+    for _,level:=range []string{"", "0", "3", "Level 1"} {
+        t.Run("level_"+level,func(t *testing.T){
+            u:=testUI(t)
+            form:=url.Values{"scope":{"Synthetic explicit-choice test"},"csrf":{u.secret}}
+            if level!="" {form.Set("level",level)}
+            result:=uiRequest(t,u,http.MethodPost,"/create",form,true,"http://127.0.0.1:8765")
+            if result.Code!=http.StatusBadRequest {t.Fatalf("invalid level created a workspace: %d",result.Code)}
+            for _,file:=range []string{"state.json","requirements.json","objectives.json"} {
+                if _,err:=os.Stat(filepath.Join(u.root,file));!os.IsNotExist(err) {
+                    t.Fatalf("invalid level created %s: %v",file,err)
+                }
+            }
+        })
+    }
+}
 func TestUIEvidenceUploadStoredLocally(t *testing.T){
     u:=testUI(t)
     createReq:=httptest.NewRequest("POST","http://127.0.0.1:8765/create",strings.NewReader(url.Values{"level":{"1"},"scope":{"Synthetic demo"}}.Encode()))
@@ -175,7 +194,7 @@ func TestUIBrowserBootstrapRecoveryOnChromeOS(t *testing.T) {
     after.AddCookie(cookie)
     response:=httptest.NewRecorder()
     u.ServeHTTP(response,after)
-    if response.Code!=http.StatusOK || !strings.Contains(response.Body.String(),"Create an offline assessment") {
+    if response.Code!=http.StatusOK || !strings.Contains(response.Body.String(),"Start an assessment") {
         t.Fatalf("session bootstrap did not reach assessment: %d",response.Code)
     }
     // A session cookie alone must not make a state-changing request safe.
