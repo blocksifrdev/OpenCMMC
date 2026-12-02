@@ -159,6 +159,19 @@ try {
     assert.equal(await page.locator("tbody tr").count(),15);
     await page.getByText("Readiness, not certification.",{exact:true}).waitFor();
     await page.getByRole("link",{name:"Return to your workspace"}).click();
+    const findForm=page.locator('form:has(input[name="find"])');
+    await findForm.locator('input[name="find"]').fill("visitors");
+    await findForm.getByRole("button",{name:"Find",exact:true}).click();
+    assert.equal(await page.locator(".control").count(),1);
+    await page.getByRole("link",{name:"Show all",exact:true}).click();
+    assert.equal(await page.locator(".control").count(),15);
+    await page.getByText("Download a backup of your work",{exact:true}).click();
+    await page.locator('form[action="/backup"] input[name="approved"]').check();
+    const pendingBackup=page.waitForEvent("download");
+    await page.getByRole("button",{name:"Download verified local backup"}).click();
+    const backup=await pendingBackup;
+    const backupBytes=await readFile(await backup.path());
+    assert.equal(backupBytes.subarray(0,4).toString("hex"),"504b0304");
     await exportJSON(page);
 
     // Isolate hostile API-style requests from the browser navigation setup.

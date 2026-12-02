@@ -1,6 +1,8 @@
 package main
 
 import (
+    "bytes"
+    "time"
     "errors"
     "fmt"
     "html/template"
@@ -226,6 +228,10 @@ func (u *localUI) showWorkError(w http.ResponseWriter,r *http.Request,err error)
         message="Please provide the reviewer name and an explanation of the finding, then try again."
     case strings.Contains(reason,"assessment method required"):
         message="Choose how the finding was reviewed: examine, interview or test."
+    case strings.Contains(reason,"approved encrypted storage"):
+        message="Choose an approved encrypted download location and confirm it before creating a backup."
+    case strings.Contains(reason,"snapshot total size exceeds"),strings.Contains(reason,"snapshot file is unsafe or too large"):
+        message="This workspace cannot be backed up in the browser within its safe size and file limits. Stop OpenCMMC and follow the packaged backup instructions."
     case strings.Contains(reason,"evidence label exceeds"):
         message="Please shorten the evidence name to 120 bytes or fewer."
     case strings.Contains(reason,"exceeds 10 MiB"):
@@ -247,3 +253,20 @@ func (u *localUI) showWorkError(w http.ResponseWriter,r *http.Request,err error)
 var localWorkErrorHTML=template.Must(template.New("work-error").Parse(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>OpenCMMC | Let's get you back on track</title><style>body{font:16px/1.6 system-ui,sans-serif;background:#f6f3eb;color:#20211e;margin:30px auto;max-width:680px;padding:20px}main{background:white;padding:24px;border-radius:12px}</style><main><h1>Let's get you back on track.</h1><p>{{.}}</p><p><a href="/">Return to your workspace</a></p><p>Keep your local assessment folder. Never share credentials, private access URLs or real evidence in public support requests.</p></main></html>`))
 
 var localReportHTML=template.Must(template.New("readiness-report").Parse(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>OpenCMMC | Your readiness report</title><style>body{font:16px/1.55 system-ui,sans-serif;color:#20211e;background:#f6f3eb;max-width:1000px;margin:auto;padding:24px}main{background:white;padding:24px;border-radius:12px}table{width:100%;border-collapse:collapse;overflow-wrap:anywhere}td,th{border-bottom:1px solid #ddd;padding:10px;text-align:left;vertical-align:top}a{color:#254d78}@media print{body{background:white;padding:0}main{padding:0}nav{display:none}tr{break-inside:avoid}}</style></head><body><main><nav><a href="/">Return to your workspace</a> | <a href="/export">Download JSON</a></nav><h1>Your readiness report</h1><p>System: <strong>{{.Scope}}</strong> | CMMC Level {{.Level}}</p><h2>What you have accomplished</h2><p>{{.Reviewed}} of {{.Total}} requirements have reviewer decisions recorded. This measures review activity, not compliance.</p><p>{{.Summary}}</p><h2>What needs attention</h2>{{if .NextID}}<p>Suggested next review: <a href="/?control={{.NextID}}">{{if .NextTitle}}{{.NextTitle}}{{else}}{{.NextID}}{{end}}</a>.</p>{{else}}<p>Review all findings with an authorized assessor.</p>{{end}}<h2>Your requirement-by-requirement record</h2><table><thead><tr><th>Requirement</th><th>Recorded status</th></tr></thead><tbody>{{range .Controls}}<tr><td>{{if .Description}}{{.Description}}<br>{{end}}<small>{{.ID}}</small></td><td>{{.Status}}</td></tr>{{end}}</tbody></table><h2>Before you share this</h2><p>Use your browser's print option to save a readable copy to an approved location. Reports may include sensitive scope and status information. Review before sharing.</p><p><strong>Readiness, not certification.</strong> Reviewer assertions, linked files and matching hashes do not establish control effectiveness. This is not an official assessment, SPRS score or government submission. Level 2 catalog completeness and applicability require independent review.</p><small>OpenCMMC {{.Version}} | Local report</small></main></body></html>`))
+
+// The request handler holds u.mu. Do not create a plaintext temporary file on
+// an unapproved filesystem; bound the source size, verify referenced content,
+// build the archive in memory and only then send it to the local browser.
+func (u *localUI) downloadBackup(w http.ResponseWriter,r *http.Request) error {
+    if r.FormValue("approved")!="yes" {return errors.New("approved encrypted storage confirmation required")}
+    files,err:=snapshotCollectLimited(u.root,64<<20);if err!=nil{return err}
+    var out bytes.Buffer
+    if err=snapshotWriteArchive(&out,files);err!=nil{return err}
+    w.Header().Set("Content-Type","application/zip")
+    w.Header().Set("Cache-Control","no-store")
+    w.Header().Set("Content-Disposition",fmt.Sprintf("attachment; filename=\"opencmmc-backup-%s.zip\"",time.Now().UTC().Format("20060102-150405")))
+    w.Header().Set("Content-Length",fmt.Sprint(out.Len()))
+    // A failed transfer cannot be repaired by an HTML error after ZIP headers.
+    _,_=w.Write(out.Bytes())
+    return nil
+}

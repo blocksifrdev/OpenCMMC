@@ -45,7 +45,8 @@ type localUIControl struct {
 }
 type localUIPage struct {
     CSRF, Scope, Mode, Selected, SelectedText, SelectedStatus, Summary, Version string
-    Controls []localUIControl
+    Controls, VisibleControls []localUIControl
+    Search string
     Objectives []cmmc.ObjectiveItem
     Basic *cmmc.Control
     HasWorkspace bool
@@ -352,6 +353,7 @@ func (u *localUI) ServeHTTP(w http.ResponseWriter,r *http.Request) {
     switch {
     case r.Method=="GET" && (r.URL.Path=="/" || r.URL.Path=="/report"): err=u.view(w,r)
     case r.Method=="POST" && r.URL.Path=="/reuse": err=u.reuseEvidence(r)
+    case r.Method=="POST" && r.URL.Path=="/backup": err=u.downloadBackup(w,r)
     case r.Method=="POST" && r.URL.Path=="/create": err=u.create(r)
     case r.Method=="POST" && r.URL.Path=="/import": err=u.importCSV(r)
     case r.Method=="POST" && r.URL.Path=="/decide": err=u.decide(r)
@@ -362,7 +364,7 @@ func (u *localUI) ServeHTTP(w http.ResponseWriter,r *http.Request) {
     default: http.NotFound(w,r);return
     }
     if err!=nil {u.showWorkError(w,r,err);return}
-    if r.Method=="POST" && r.URL.Path!="/handoff" {
+    if r.Method=="POST" && r.URL.Path!="/handoff" && r.URL.Path!="/backup" {
         dest:="/"
         q:=url.Values{}
         if control:=r.FormValue("control");control!="" {q.Set("control",control)}
@@ -557,6 +559,8 @@ func (u *localUI) view(w http.ResponseWriter,r *http.Request) error {
         }
     }
     p.Total=len(p.Controls)
+    p.Search=strings.TrimSpace(r.URL.Query().Get("find"));if len(p.Search)>120 {p.Search=""}
+    for _,c:=range p.Controls{if p.Search=="" || strings.Contains(strings.ToLower(c.ID+" "+c.Description+" "+c.Status),strings.ToLower(p.Search)){p.VisibleControls=append(p.VisibleControls,c)}}
     for _,c:=range p.Controls{if c.Status=="UNASSESSED" || c.Status=="OBJECTIVE_LIST_MISSING" || c.Status=="UNRESOLVED" || c.Status=="GAP" || c.Status=="REVIEWER_REPORTED_GAP" || c.Status=="UNVERIFIABLE" || c.Status=="SCOPE_REVIEW_REQUIRED"{p.NextID=c.ID;p.NextTitle=c.Description;break}}
     p.EvidenceLibrary,err=u.collectEvidenceRecords();if err!=nil{return err}
     w.Header().Set("Content-Type","text/html; charset=utf-8")
@@ -639,7 +643,7 @@ label{display:block;margin-top:12px;font-weight:600}form{padding:15px 0;border-t
 <label>Independently verified SHA-256<input name="expected_sha256" required pattern="[0-9a-f]{64}" maxlength="64"></label>
 <p><button type="submit">Import objective catalog</button></p></form></details>
 {{end}}</section>
-<div class="grid"><aside class="panel sidebar"><h2>Requirements</h2><p class="muted">Choose any item to review. You can return to another item at any time.</p>{{range .Controls}}<a class="control" href="/?control={{.ID}}">{{if .Description}}<strong>{{.Description}}</strong><br>{{end}}<small>{{.ID}} | {{.Status}}</small></a>{{end}}</aside>
+<div class="grid"><aside class="panel sidebar"><h2>Requirements</h2><p class="muted">Choose any item to review. You can return to another item at any time.</p><form method="get" action="/"><input type="hidden" name="control" value="{{.Selected}}"><label>Find a requirement<input type="search" name="find" maxlength="120" value="{{.Search}}" placeholder="Example: access, password"></label><p><button type="submit">Find</button> <a href="/">Show all</a></p></form>{{if not .VisibleControls}}<p>No matching requirements. Try a different word.</p>{{end}}{{range .VisibleControls}}<a class="control" href="/?control={{.ID}}">{{if .Description}}<strong>{{.Description}}</strong><br>{{end}}<small>{{.ID}} | {{.Status}}</small></a>{{end}}</aside>
 <section class="panel"><h2>Requirement {{.Selected}}</h2>{{if .Guidance.Title}}<h3>{{.Guidance.Title}}</h3>{{if .Guidance.Meaning}}<p>{{.Guidance.Meaning}}</p>{{end}}<p><strong>Try this:</strong> {{.Guidance.Action}}</p><p><strong>Evidence ideas:</strong> {{.Guidance.Evidence}}</p><details><summary>Source and technical context</summary>{{if .SelectedText}}<p>{{.SelectedText}}</p>{{else}}<p>The full source text is not loaded. Use the separately verified official objective catalog and normative publication before making assessment decisions.</p>{{end}}<p>{{.Guidance.Source}} (draft explanatory guidance, not authoritative wording or assessment criteria; independent content review is required).</p></details>{{else}}<p>{{.SelectedText}}</p>{{end}}<p><strong>Status: {{.SelectedStatus}}</strong></p><div class="guide"><h3>What should I do next?</h3><ol class="steps"><li>Read the requirement above and think about how it applies to the system you are reviewing.</li><li>Record what you know, including anything missing or uncertain.</li><li>Attach an approved local file if it helps explain your finding. A file alone is not proof that a safeguard works.</li></ol><details><summary>What could I use as evidence?</summary><p>Depending on the requirement, a policy, a configuration record or a documented test result may help. For practice, use a made-up text file. Avoid passwords, private access links and unapproved controlled information.</p></details></div>
 {{if .IsObjective}}
 {{if .MissingCatalog}}<p>Your Level 2 objective list is not ready yet. Open the import option above and follow its instructions to add an independently verified official CSV. You can still export your current readiness record. This requirement is not established.</p>{{end}}
@@ -669,7 +673,7 @@ label{display:block;margin-top:12px;font-weight:600}form{padding:15px 0;border-t
 {{end}}
 </section></div>
 <section class="panel" id="evidence-library"><h2>Your evidence library</h2><p>These files are already linked to your workspace. Reuse a relevant file from the requirement form above instead of uploading another copy.</p>{{if .EvidenceLibrary}}{{range .EvidenceLibrary}}<div class="item"><strong>{{.Label}}</strong><p class="muted">Captured: {{.CapturedAt}} | {{len .Links}} relationship(s)</p>{{range .Links}}<p><a href="/?control={{.Control}}">{{.Control}} {{.Objective}}</a></p>{{end}}<details><summary>Local file reference and fingerprint</summary><p style="overflow-wrap:anywhere">{{.Path}} | {{.SHA256}}</p></details></div>{{end}}{{else}}<p>No evidence linked yet. Choose a requirement and attach an approved practice file.</p>{{end}}<p class="muted">A relationship is not a verified finding. Keep the workspace on approved encrypted storage.</p></section>
-<section class="panel"><h2>Keep your work safe</h2><p>Before upgrading or moving to a different computer, stop OpenCMMC and preserve the whole private-assessment folder on approved encrypted storage. Never delete it to resolve an error.</p><details><summary>Backup and recovery help</summary><p>Use the packaged backup instructions and the local backup, verify-backup and restore-backup commands. Restore into a separate new folder, not over your current workspace. Backups are not encrypted by OpenCMMC.</p><p>For a separate assessment, close this session and launch with a new approved data directory. The current workspace cannot be overwritten by the create form.</p></details></section>
+<section class="panel"><h2>Keep your work safe</h2><p>Make a local backup before upgrading or moving to a different computer. Never delete your assessment folder to resolve an error.</p><details><summary>Download a backup of your work</summary><p>The ZIP contains your assessment and referenced evidence. It is not encrypted. First close other OpenCMMC copies and stop any other program modifying this workspace. This local session blocks its own changes while creating the backup.</p><form method="post" action="/backup"><input type="hidden" name="csrf" value="{{.CSRF}}"><label><input style="width:auto" type="checkbox" name="approved" value="yes" required> I have configured my browser download destination to approved encrypted storage and will keep the backup private.</label><p><button type="submit">Download verified local backup</button></p></form><p class="muted">Browser backups are limited to 64 MiB of source data. For larger workspaces, stop the app and use the packaged offline backup instructions. Verify your downloaded archive with the packaged verify-backup command.</p></details><details><summary>Backup and recovery help</summary><p>Use the packaged backup instructions and the local backup, verify-backup and restore-backup commands. Restore into a separate new folder, not over your current workspace. Backups are not encrypted by OpenCMMC.</p><p>For a separate assessment, close this session and launch with a new approved data directory. The current workspace cannot be overwritten by the create form.</p></details></section>
 <section class="panel optional-services" aria-label="Optional BlockSiFr services">
 <h2>Want to go further?</h2><p class="muted">Only if you need it. Your free workbench is yours to use without these services.</p>
 <p>OpenCMMC's local readiness assessment remains free. These are <strong>optional, separately operated BlockSiFr services</strong>, not required to complete your report.</p>

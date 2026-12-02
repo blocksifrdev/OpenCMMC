@@ -126,7 +126,8 @@ func snapshotRequiredEvidence(files map[string][]byte) (map[string]string,error)
     }
     return wanted,nil
 }
-func snapshotCollect(root string) (map[string][]byte,error) {
+func snapshotCollect(root string) (map[string][]byte,error) {return snapshotCollectLimited(root,snapshotMaxTotal)}
+func snapshotCollectLimited(root string,maxTotal int64) (map[string][]byte,error) {
     abs,err:=filepath.Abs(root)
     if err!=nil{return nil,err}
     st,err:=os.Lstat(abs)
@@ -170,12 +171,14 @@ func snapshotCollect(root string) (map[string][]byte,error) {
     }
     if len(evidencePaths)>snapshotMaxFiles-2{return nil,errors.New("too many evidence references")}
     total:=int64(len(state)+len(data))
+    if total>maxTotal{return nil,errors.New("snapshot total size exceeds limit")}
     for _,name:=range evidencePaths {
         if _,ok:=files[name];ok {continue}
-        blob,err:=snapshotReadFile(abs,name,snapshotMaxFile)
+        remaining:=maxTotal-total;limit:=snapshotMaxFile;if remaining<limit{limit=remaining}
+        blob,err:=snapshotReadFile(abs,name,limit)
         if err!=nil{return nil,err}
         total+=int64(len(blob))
-        if total>snapshotMaxTotal{return nil,errors.New("snapshot total size exceeds limit")}
+        if total>maxTotal{return nil,errors.New("snapshot total size exceeds limit")}
         files[name]=blob
     }
     if _,err=snapshotRequiredEvidence(files);err!=nil{return nil,err}
@@ -203,10 +206,18 @@ func snapshotCreate(root,dest string) error {
     if err!=nil{return err}
     success:=false
     defer func(){if !success {_=os.Remove(dest)}}()
-    writer:=zip.NewWriter(f)
+    err=snapshotWriteArchive(f,files)
+    if syncErr:=f.Sync();err==nil{err=syncErr}
+    if closeErr:=f.Close();err==nil{err=closeErr}
+    if err!=nil{return err}
+    success=true
+    return nil
+}
+func snapshotWriteArchive(out io.Writer,files map[string][]byte) error {
+    writer:=zip.NewWriter(out)
     m:=snapshotBuildManifest(files)
     manifest,err:=json.MarshalIndent(m,"","  ")
-    if err!=nil {_=writer.Close();_=f.Close();return err}
+    if err!=nil {_=writer.Close();return err}
     names:=[]string{"MANIFEST.json"}
     for name:=range files {names=append(names,name)}
     sort.Strings(names)
@@ -221,11 +232,7 @@ func snapshotCreate(root,dest string) error {
         if err!=nil {break}
     }
     if closeErr:=writer.Close();err==nil{err=closeErr}
-    if syncErr:=f.Sync();err==nil{err=syncErr}
-    if closeErr:=f.Close();err==nil{err=closeErr}
-    if err!=nil{return err}
-    success=true
-    return nil
+    return err
 }
 func snapshotLoad(path string) (map[string][]byte,error) {
     reader,err:=zip.OpenReader(path)
