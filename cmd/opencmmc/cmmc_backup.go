@@ -49,6 +49,10 @@ func snapshotIsFileName(name string) bool {
 }
 func snapshotReadFile(root,name string,limit int64) ([]byte,error) {
     if !snapshotIsFileName(name) {return nil,fmt.Errorf("unsafe snapshot entry %q",name)}
+    return readSnapshotRegularFile(root,name,limit)
+}
+// Internal caller must supply an already allowlisted relative member name.
+func readSnapshotRegularFile(root,name string,limit int64) ([]byte,error) {
     // Reject symlinked directories and files, nonregular files and oversized
     // data. Recheck identity after opening to catch ordinary swap races.
     parts:=strings.Split(name,"/")
@@ -214,8 +218,12 @@ func snapshotCreate(root,dest string) error {
     return nil
 }
 func snapshotWriteArchive(out io.Writer,files map[string][]byte) error {
+    return snapshotWriteArchiveSchema(out,files,snapshotSchema)
+}
+func snapshotWriteArchiveSchema(out io.Writer,files map[string][]byte,schema string) error {
     writer:=zip.NewWriter(out)
     m:=snapshotBuildManifest(files)
+    m.Schema=schema
     manifest,err:=json.MarshalIndent(m,"","  ")
     if err!=nil {_=writer.Close();return err}
     names:=[]string{"MANIFEST.json"}

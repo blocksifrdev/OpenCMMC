@@ -357,7 +357,8 @@ func (u *localUI) ServeHTTP(w http.ResponseWriter,r *http.Request) {
     }
     u.mu.Lock()
     defer u.mu.Unlock()
-    if (r.Method=="GET" && (r.URL.Path=="/universal" || r.URL.Path=="/universal/report" || r.URL.Path=="/universal/catalog-template" || r.URL.Path=="/universal/graph")) || (r.Method=="POST" && (r.URL.Path=="/universal/start" || r.URL.Path=="/universal/requirement" || r.URL.Path=="/universal/evidence" || r.URL.Path=="/universal/review" || r.URL.Path=="/universal/import" || r.URL.Path=="/universal/impact" || r.URL.Path=="/universal/execution-request")) {
+    if (r.Method=="GET" && (r.URL.Path=="/universal" || r.URL.Path=="/universal/report" || r.URL.Path=="/universal/catalog-template" || r.URL.Path=="/universal/graph")) || (r.Method=="POST" && (r.URL.Path=="/universal/start" || r.URL.Path=="/universal/requirement" || r.URL.Path=="/universal/evidence" || r.URL.Path=="/universal/review" || r.URL.Path=="/universal/import" || r.URL.Path=="/universal/impact" || r.URL.Path=="/universal/execution-request" || r.URL.Path=="/universal/backup" || r.URL.Path=="/universal/restore")) {
+        if r.MultipartForm!=nil {defer r.MultipartForm.RemoveAll()}
         if err:=u.universalHandler(w,r);err!=nil{u.showWorkError(w,r,err)}
         return
     }
