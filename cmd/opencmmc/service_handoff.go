@@ -148,7 +148,7 @@ var handoffTemplate = template.Must(template.New("optional-service-handoff").Par
 "button{background:#181818;color:#fff;border:0;border-radius:6px;padding:12px 16px;font:inherit;cursor:pointer}\n" +
 "a{color:#1c4c75}\n" +
 "small{color:#565656}\n" +
-"</style></head><body><main>\n" +
+openCMMCTheme + "</style></head><body>" + openCMMCBrandHeader + "<main class=\"recovery-page\">\n" +
 "<p><a href=\"/\">Return to free OpenCMMC assessment</a></p>\n" +
 "<h1>{{.Service.Name}}: private next-step request</h1>\n" +
 "<p><strong>{{.Service.Question}}</strong></p>\n" +
