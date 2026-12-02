@@ -40,3 +40,7 @@ acceptance remain outstanding. No general availability claim is authorized.
 App-level encryption, signed native installation, multi-workspace switching
 and integrated restore UI remain outstanding. Follow organization-specific
 approval and data handling policies.
+
+## Prepublication validation
+
+The source candidate at `e205cce1c35f764c6aafde15872fcce4de1aa026` passed [CI including Chromium](https://github.com/blocksifrdev/OpenCMMC/actions/runs/46916843882), [native package and provenance checks](https://github.com/blocksifrdev/OpenCMMC/actions/runs/46916843319), and [CodeQL](https://github.com/blocksifrdev/OpenCMMC/actions/runs/46916843418). The release branch reruns the publication gates before creating the public prerelease. These automated checks do not constitute independent acceptance or GA approval.
