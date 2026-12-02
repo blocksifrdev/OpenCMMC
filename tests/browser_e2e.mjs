@@ -123,8 +123,16 @@ try {
     await page.goto(first.privateUrl, {waitUntil: "domcontentloaded"});
     await page.getByRole("heading", {name: "Create an offline assessment"}).waitFor();
     assert.ok(!page.url().includes("access="), "private access code was retained in the browser URL");
+    await page.getByRole("heading", {name: "You don\u0027t have to figure out CMMC alone."}).waitFor();
+    await page.getByRole("heading", {name: "Your first step"}).waitFor();
+    await page.getByText("Not sure which level to choose?", {exact: true}).click();
+    await page.getByText(/Your actual obligation comes from your contract/).waitFor();
 
     await createAssessment(page, "1", "Synthetic Chromium Level 1");
+    await page.getByRole("heading", {name: "Welcome back. Work at your own pace."}).waitFor();
+    await page.getByRole("heading", {name: "What should I do next?"}).waitFor();
+    await page.getByText("What could I use as evidence?", {exact: true}).click();
+    await page.getByText(/For practice, use a made-up text file/).waitFor();
     await recordGap(page);
     await page.getByText(/Gaps: 1/).waitFor();
     const evidenceForm = page.locator('form[action="/evidence"]').first();
