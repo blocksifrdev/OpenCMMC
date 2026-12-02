@@ -19,3 +19,5 @@ Start with synthetic data. Use approved encrypted storage; files and backup ZIPs
 The local browser has no mandatory external connectivity. Collector commands require explicit approved provider access. The collector has deterministic fixture tests, not live tenant qualification. No automatic external polling, complete cloud coverage, independently validated 50-framework crosswalks, or automatic compliance certification.
 
 Independent security, assessor methodology, physical Chromebook, isolated hardware recovery, accessibility and owner acceptance remain outstanding. No general availability claim is authorized.
+
+Release branch frozen from the validated RC.13 qualification merge. Exact-source release checks must run again on this branch before publication.
