@@ -31,6 +31,31 @@ This extends the existing offline-first evidence workbench. It does not replace,
 - **No false assurance:** distinguish user assertions, evidence integrity, evidence review, effectiveness verification, catalog completeness, and formal assessment.
 - **Two complementary tracks:** the SSP/policy track and evidence-collection track converge in a shared requirement/evidence map; neither is a substitute for the other.
 
+## Concierge experience: user-first release gate (December 2, 2026)
+
+The customer's confidence, time, dignity and control take priority over feature density. Compliance is the service delivered through the experience. Security, correctness and evidence integrity remain non-negotiable.
+
+### First screen and next action
+
+- Welcome the user with "You don't have to figure out CMMC alone."
+- Provide paths for a first-time user, an experienced practitioner, and someone resuming work. Make the first step obvious without forcing users through a tutorial.
+- Offer a clearly labeled synthetic practice workspace before asking for real information. Explain what remains on the computer and what must not be entered until approved.
+- Every screen answers: What am I doing? Why does this matter? What should I do next? Where can I get help?
+- Put a single recommended next step beside secondary actions. Let users skip, resume or change their choice without losing work.
+- Give specific, actionable recovery guidance in ordinary language. Say whether an attempted change was saved, rejected or uncertain; never imply saved progress without evidence.
+- Use plain-language explanations first, then expandable authoritative IDs, source text, method and technical detail. Experts can go directly to the requirement index and evidence review.
+- Show honest progress: reviewed, needs evidence, needs review and unresolved. Never call a workspace compliant solely from a completed checklist.
+- Keep optional commercial services below completion of the user's immediate task; never block free workflows or require an account.
+- Provide persistent contextual help, keyboard navigation, accessible labels, visible focus, and responsive layout. Never collect private URLs, credentials or actual evidence through public support channels.
+
+### Experience acceptance (not yet implemented or measured)
+
+- First-time adult operator and experienced IT practitioner each complete a synthetic requirement, record an evidence gap, attach approved practice evidence, and export a report without developer assistance.
+- Target: first meaningful action within 60 seconds of opening a working app; first synthetic evidence record within five minutes. Measure actual times, completion, error recovery and user feedback; do not publish targets as achieved results.
+- Test whether a reader at approximately age-12 reading level can explain what the product does, what it does not prove, and their next step. This is a readability standard, not a claim that the product is intended for children.
+- Test expert direct navigation, interruption/resume, accessible keyboard operation and error recovery. Preserve all current session, Origin/CSRF and local-storage handling boundaries.
+- Record feedback on whether the user felt guided and in control, not merely whether the workflow completed. Do not mark the customer-experience gate passed without real observations.
+
 ## Guided requirement view
 
 Each requirement or verified objective should display, where available:
