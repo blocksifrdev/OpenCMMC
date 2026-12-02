@@ -136,6 +136,7 @@ try {
     await recordGap(page);
     await page.getByText(/Gaps: 1/).waitFor();
     const evidenceForm = page.locator('form[action="/evidence"]').first();
+    await evidenceForm.locator('input[name="label"]').fill("Practice access review");
     await evidenceForm.locator('input[name="file"]').setInputFiles({
         name: "synthetic-proof.txt",
         mimeType: "text/plain",
@@ -145,6 +146,7 @@ try {
     await page.getByText(/1 local evidence reference/).waitFor();
     await page.getByRole("status").filter({hasText:"Your evidence was attached locally."}).waitFor();
     await page.getByRole("heading",{name:"Your evidence library"}).waitFor();
+    await page.locator("#evidence-library").getByText("Practice access review",{exact:true}).waitFor();
     await page.getByRole("heading",{name:"Who is allowed to use your systems?"}).waitFor();
     await page.locator(".control").nth(1).click();
     await page.getByText("Reuse existing evidence",{exact:true}).click();

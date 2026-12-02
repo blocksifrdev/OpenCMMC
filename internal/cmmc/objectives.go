@@ -17,6 +17,7 @@ const ObjectiveSchema = "opencmmc.cmmc.objectives.v1"
 const ObjectiveReportSchema = "opencmmc.cmmc.objective-findings.v1"
 
 type ObjectiveEvidence struct {
+	Label      string `json:"label,omitempty"`
 	Path       string `json:"path"`
 	SHA256     string `json:"sha256"`
 	CapturedAt string `json:"captured_at"`
@@ -157,6 +158,9 @@ func ValidateObjectiveWorkspace(w ObjectiveWorkspace) error {
 			}
 			if len(o.Reviewer) > 256 || len(o.Rationale) > 2048 || len(o.Evidence) > 16 || len(o.Statement) > 4096 {
 				return fmt.Errorf("oversized objective metadata %q", o.ID)
+			}
+			for _, evidence := range o.Evidence {
+				if len(evidence.Label) > 120 { return fmt.Errorf("oversized evidence label for %q", o.ID) }
 			}
 			if o.Decision != "UNASSESSED" {
 				if strings.TrimSpace(o.Reviewer) == "" || strings.TrimSpace(o.Rationale) == "" {

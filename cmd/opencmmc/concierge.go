@@ -34,7 +34,7 @@ func guideFor(id string) localGuide { return localGuides[id] }
 
 type localEvidenceLink struct {Control, Objective string}
 type localEvidenceRecord struct {
-    Path, SHA256, CapturedAt, Label string
+    Path, SHA256, CapturedAt, Label, OriginalLabel string
     Links []localEvidenceLink
     Conflict bool
 }
@@ -44,11 +44,12 @@ func (u *localUI) collectEvidenceRecords() ([]localEvidenceRecord,error) {
     state,err:=u.state();if err!=nil{return nil,err}
     out:=[]localEvidenceRecord{}
     index:=map[string]int{}
-    add:=func(path,digest,at,control,objective string){
+    add:=func(path,digest,at,label,control,objective string){
         i,found:=index[path]
         if !found {
             i=len(out);index[path]=i
-            out=append(out,localEvidenceRecord{Path:path,SHA256:digest,CapturedAt:at,Label:fmt.Sprintf("Evidence %d",i+1)})
+            display:=label;if display=="" {display=fmt.Sprintf("Evidence %d",i+1)}
+            out=append(out,localEvidenceRecord{Path:path,SHA256:digest,CapturedAt:at,Label:display,OriginalLabel:label})
         }
         if out[i].SHA256!=digest || out[i].CapturedAt!=at {out[i].Conflict=true}
         out[i].Links=append(out[i].Links,localEvidenceLink{control,objective})
@@ -56,10 +57,10 @@ func (u *localUI) collectEvidenceRecords() ([]localEvidenceRecord,error) {
     switch state.Mode {
     case "basic":
         ws,e:=u.readBasic();if e!=nil{return nil,e}
-        for _,c:=range ws.Controls {for _,v:=range c.Evidence {add(v.Path,v.SHA256,v.CapturedAt,c.ID,"")}}
+        for _,c:=range ws.Controls {for _,v:=range c.Evidence {add(v.Path,v.SHA256,v.CapturedAt,v.Label,c.ID,"")}}
     case "objectives":
         ws,e:=u.readObjectives();if e!=nil{return nil,e}
-        for _,c:=range ws.Controls {for _,o:=range c.Objectives {for _,v:=range o.Evidence {add(v.Path,v.SHA256,v.CapturedAt,c.ID,o.ID)}}}
+        for _,c:=range ws.Controls {for _,o:=range c.Objectives {for _,v:=range o.Evidence {add(v.Path,v.SHA256,v.CapturedAt,v.Label,c.ID,o.ID)}}}
     }
     return out,nil
 }
@@ -81,7 +82,7 @@ func (u *localUI) reuseEvidence(r *http.Request) error {
         ws,e:=u.readBasic();if e!=nil{return e}
         for i:=range ws.Controls {c:=&ws.Controls[i];if c.ID!=control{continue}
             for _,v:=range c.Evidence{if v.Path==chosen.Path{return errors.New("evidence already linked to this requirement")}}
-            c.Evidence=append(c.Evidence,cmmc.Evidence{Path:chosen.Path,SHA256:chosen.SHA256,CapturedAt:chosen.CapturedAt})
+            c.Evidence=append(c.Evidence,cmmc.Evidence{Label:chosen.OriginalLabel,Path:chosen.Path,SHA256:chosen.SHA256,CapturedAt:chosen.CapturedAt})
             if e=cmmc.ValidatedWorkspace(ws);e!=nil{return e}
             return uiWriteJSON(u.root+"/requirements.json",ws)
         }
@@ -91,7 +92,7 @@ func (u *localUI) reuseEvidence(r *http.Request) error {
         for i:=range ws.Controls{c:=&ws.Controls[i];if c.ID!=control{continue}
             for j:=range c.Objectives{o:=&c.Objectives[j];if o.ID!=objective{continue}
                 for _,v:=range o.Evidence{if v.Path==chosen.Path{return errors.New("evidence already linked to this objective")}}
-                o.Evidence=append(o.Evidence,cmmc.ObjectiveEvidence{Path:chosen.Path,SHA256:chosen.SHA256,CapturedAt:chosen.CapturedAt})
+                o.Evidence=append(o.Evidence,cmmc.ObjectiveEvidence{Label:chosen.OriginalLabel,Path:chosen.Path,SHA256:chosen.SHA256,CapturedAt:chosen.CapturedAt})
                 if e=cmmc.ValidateObjectiveWorkspace(ws);e!=nil{return e}
                 return uiWriteJSON(u.root+"/objectives.json",ws)
             }
@@ -108,6 +109,8 @@ func (u *localUI) showWorkError(w http.ResponseWriter,r *http.Request,err error)
         message="Please provide the reviewer name and an explanation of the finding, then try again."
     case strings.Contains(reason,"assessment method required"):
         message="Choose how the finding was reviewed: examine, interview or test."
+    case strings.Contains(reason,"evidence label exceeds"):
+        message="Please shorten the evidence name to 120 bytes or fewer."
     case strings.Contains(reason,"exceeds 10 MiB"):
         message="This file is larger than 10 MiB. Choose a smaller approved evidence file."
     case strings.Contains(reason,"already linked"):

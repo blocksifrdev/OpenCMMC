@@ -451,6 +451,7 @@ func (u *localUI) decide(r *http.Request) error {
 func (u *localUI) evidence(r *http.Request) error {
     state,err:=u.state();if err!=nil{return err}
     if state.Mode==""{return errors.New("create a workspace first")}
+    label:=strings.TrimSpace(r.FormValue("label"));if len(label)>120{return errors.New("evidence label exceeds 120 bytes")}
     f,_,err:=r.FormFile("file");if err!=nil{return err}
     defer f.Close()
     base:=filepath.Join(u.root,"evidence")
@@ -466,7 +467,7 @@ func (u *localUI) evidence(r *http.Request) error {
     if n>maxUIEvidence {temp.Close();return errors.New("evidence exceeds 10 MiB")}
     if err=temp.Sync();err!=nil{temp.Close();return err}
     if err=temp.Close();err!=nil{return err}
-    ev:=cmmc.Evidence{Path:filepath.Base(temp.Name()),SHA256:hex.EncodeToString(hasher.Sum(nil)),CapturedAt:time.Now().UTC().Format(time.RFC3339)}
+    ev:=cmmc.Evidence{Label:label,Path:filepath.Base(temp.Name()),SHA256:hex.EncodeToString(hasher.Sum(nil)),CapturedAt:time.Now().UTC().Format(time.RFC3339)}
     id:=r.FormValue("control")
     if state.Mode=="basic"{
         ws,e:=u.readBasic();if e!=nil{return e}
@@ -482,7 +483,7 @@ func (u *localUI) evidence(r *http.Request) error {
         for ci:=range ws.Controls{if ws.Controls[ci].ID==id{
             for oi:=range ws.Controls[ci].Objectives{
                 if ws.Controls[ci].Objectives[oi].ID==r.FormValue("objective"){
-                    ws.Controls[ci].Objectives[oi].Evidence=append(ws.Controls[ci].Objectives[oi].Evidence,cmmc.ObjectiveEvidence{Path:ev.Path,SHA256:ev.SHA256,CapturedAt:ev.CapturedAt})
+                    ws.Controls[ci].Objectives[oi].Evidence=append(ws.Controls[ci].Objectives[oi].Evidence,cmmc.ObjectiveEvidence{Label:ev.Label,Path:ev.Path,SHA256:ev.SHA256,CapturedAt:ev.CapturedAt})
                     if e=cmmc.ValidateObjectiveWorkspace(ws);e!=nil{return e}
                     if e=uiWriteJSON(filepath.Join(u.root,"objectives.json"),ws);e!=nil{return e}
                     keep=true
@@ -651,7 +652,7 @@ label{display:block;margin-top:12px;font-weight:600}form{padding:15px 0;border-t
 <label>What did you observe or test?<textarea name="rationale" maxlength="2048">{{.Rationale}}</textarea></label>
 <p><button type="submit">Save objective decision</button></p></form>
 <form method="post" action="/evidence" enctype="multipart/form-data"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="control" value="{{$.Selected}}"><input type="hidden" name="objective" value="{{.ID}}">
-<label>Attach local evidence file (up to 10 MiB)<input type="file" name="file" required></label><p><button type="submit">Attach evidence locally</button></p></form>
+<label>Give this evidence a short name (optional)<input name="label" maxlength="120" placeholder="Example: Access review"></label><p class="muted">Avoid personal names, secrets or sensitive identifiers in labels.</p><label>Attach local evidence file (up to 10 MiB)<input type="file" name="file" required></label><p><button type="submit">Attach evidence locally</button></p></form>
 <p class="muted">{{len .Evidence}} local evidence reference(s). Attachment integrity alone does not prove effectiveness.</p>{{if $.EvidenceLibrary}}<details><summary>Reuse existing evidence</summary><form method="post" action="/reuse"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="control" value="{{$.Selected}}"><input type="hidden" name="objective" value="{{.ID}}"><label>Choose evidence from your library<select name="evidence" required><option value="">Choose an item</option>{{range $.EvidenceLibrary}}<option value="{{.Path}}">{{.Label}} ({{.CapturedAt}})</option>{{end}}</select></label><p class="muted">Linking does not change your decision or establish effectiveness.</p><button>Link existing evidence</button></form></details>{{end}}</div>
 {{end}}
 {{else}}
@@ -662,7 +663,7 @@ label{display:block;margin-top:12px;font-weight:600}form{padding:15px 0;border-t
 <label>What did you see, and what is still missing?<textarea name="rationale" maxlength="2048">{{.Rationale}}</textarea></label>
 <p><button type="submit">Save requirement review</button></p></form>
 <form method="post" action="/evidence" enctype="multipart/form-data"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="control" value="{{$.Selected}}">
-<label>Attach local evidence file (up to 10 MiB)<input type="file" name="file" required></label><p><button type="submit">Attach evidence locally</button></p></form>
+<label>Give this evidence a short name (optional)<input name="label" maxlength="120" placeholder="Example: Access review"></label><p class="muted">Avoid personal names, secrets or sensitive identifiers in labels.</p><label>Attach local evidence file (up to 10 MiB)<input type="file" name="file" required></label><p><button type="submit">Attach evidence locally</button></p></form>
 <p class="muted">{{len .Evidence}} local evidence reference(s).</p>{{if $.EvidenceLibrary}}<details><summary>Reuse existing evidence</summary><form method="post" action="/reuse"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="control" value="{{$.Selected}}"><label>Choose evidence from your library<select name="evidence" required><option value="">Choose an item</option>{{range $.EvidenceLibrary}}<option value="{{.Path}}">{{.Label}} ({{.CapturedAt}})</option>{{end}}</select></label><p class="muted">Linking does not change your decision or establish effectiveness.</p><button>Link existing evidence</button></form></details>{{end}}
 {{end}}
 {{end}}
