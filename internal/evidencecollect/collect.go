@@ -66,7 +66,7 @@ func Validate(s Snapshot)error{
     }
     switch s.Freshness{
     case "HTTP_DATE_WITHIN_WINDOW":
-        d,e:=time.Parse(time.RFC3339,s.SourceDate);if e!=nil||at.Sub(d)>5*time.Minute||at.Sub(d)<-30*time.Second||s.Provider=="aws"{return errors.New("invalid HTTP source date")}
+        d,e:=time.Parse(time.RFC3339,s.SourceDate);if e!=nil||at.Sub(d)>5*time.Minute||at.Sub(d)< -30*time.Second||s.Provider=="aws"{return errors.New("invalid HTTP source date")}
     case "UNKNOWN":
         if s.SourceDate!=""{return errors.New("unknown freshness must not assert a source date")}
     default:return errors.New("invalid freshness state")
@@ -186,7 +186,7 @@ func (c client)collect(ctx context.Context,o Options)(Snapshot,error){
     }
     at:=c.now().UTC();s.RetrievedAt=at.Format(time.RFC3339)
     allFresh:=len(prov)>0;var earliest time.Time
-    for _,v:=range prov{s.ResponseSHA256=append(s.ResponseSHA256,v.hash);if !v.fresh||at.Sub(v.date)>5*time.Minute||at.Sub(v.date)<-30*time.Second{allFresh=false};if earliest.IsZero()||v.date.Before(earliest){earliest=v.date}}
+    for _,v:=range prov{s.ResponseSHA256=append(s.ResponseSHA256,v.hash);if !v.fresh||at.Sub(v.date)>5*time.Minute||at.Sub(v.date)< -30*time.Second{allFresh=false};if earliest.IsZero()||v.date.Before(earliest){earliest=v.date}}
     if allFresh{s.Freshness="HTTP_DATE_WITHIN_WINDOW";s.SourceDate=earliest.UTC().Format(time.RFC3339)}
     if err:=Validate(s);err!=nil{return Snapshot{},err}
     return s,nil
