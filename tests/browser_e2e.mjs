@@ -143,6 +143,20 @@ try {
     });
     await evidenceForm.getByRole("button", {name: "Attach evidence locally"}).click();
     await page.getByText(/1 local evidence reference/).waitFor();
+    await page.getByRole("status").filter({hasText:"Your evidence was attached locally."}).waitFor();
+    await page.getByRole("heading",{name:"Your evidence library"}).waitFor();
+    await page.getByRole("heading",{name:"Who is allowed to use your systems?"}).waitFor();
+    await page.locator(".control").nth(1).click();
+    await page.getByText("Reuse existing evidence",{exact:true}).click();
+    await page.locator('form[action="/reuse"] select').selectOption({index:1});
+    await page.getByRole("button",{name:"Link existing evidence"}).click();
+    await page.getByRole("status").filter({hasText:"Your existing evidence was linked."}).waitFor();
+    await page.getByText(/2 relationship\(s\)/).waitFor();
+    await page.getByRole("link",{name:"Read your readiness report"}).click();
+    await page.getByRole("heading",{name:"Your readiness report"}).waitFor();
+    assert.equal(await page.locator("tbody tr").count(),15);
+    await page.getByText("Readiness, not certification.",{exact:true}).waitFor();
+    await page.getByRole("link",{name:"Return to your workspace"}).click();
     await exportJSON(page);
 
     // Isolate hostile API-style requests from the browser navigation setup.
