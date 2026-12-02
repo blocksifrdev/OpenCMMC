@@ -240,26 +240,30 @@ func localUIOriginDiagnostics(r *http.Request,port string) string {
             originClass="different-port"
         }
     }
-    site:=r.Header.Get("Sec-Fetch-Site")
-    switch site {
-    case "", "same-origin", "same-site", "cross-site", "none":
-        if site=="" {site="missing"}
-    default:
-        site="other"
+    // Map each accepted header to a literal label; never echo request bytes.
+    site := "other"
+    switch r.Header.Get("Sec-Fetch-Site") {
+    case "": site = "missing"
+    case "same-origin": site = "same-origin"
+    case "same-site": site = "same-site"
+    case "cross-site": site = "cross-site"
+    case "none": site = "none"
     }
-    mode:=r.Header.Get("Sec-Fetch-Mode")
-    switch mode {
-    case "", "navigate", "cors", "no-cors", "same-origin":
-        if mode=="" {mode="missing"}
-    default:
-        mode="other"
+    mode := "other"
+    switch r.Header.Get("Sec-Fetch-Mode") {
+    case "": mode = "missing"
+    case "navigate": mode = "navigate"
+    case "cors": mode = "cors"
+    case "no-cors": mode = "no-cors"
+    case "same-origin": mode = "same-origin"
     }
-    dest:=r.Header.Get("Sec-Fetch-Dest")
-    switch dest {
-    case "", "document", "empty", "iframe", "frame":
-        if dest=="" {dest="missing"}
-    default:
-        dest="other"
+    dest := "other"
+    switch r.Header.Get("Sec-Fetch-Dest") {
+    case "": dest = "missing"
+    case "document": dest = "document"
+    case "empty": dest = "empty"
+    case "iframe": dest = "iframe"
+    case "frame": dest = "frame"
     }
     return "origin="+originClass+"; fetch-site="+site+
         "; fetch-mode="+mode+"; fetch-dest="+dest
@@ -282,6 +286,10 @@ func (u *localUI) formAuthFailure(r *http.Request) string {
 func (u *localUI) csrfOK(r *http.Request) bool {
     return u.formAuthFailure(r)==""
 }
+// Render diagnostic classifications as ordinary text, never trusted HTML.
+// Contextual escaping is required even when the classifier uses allowlists.
+var localUIOriginBlockedHTML = template.Must(template.New("origin-blocked").Parse(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>OpenCMMC | Browser origin blocked</title><style>` + openCMMCTheme + `</style></head><body>` + openCMMCRecoveryHeader + `<main class="recovery-page"><h1>Browser origin blocked</h1><p><strong>Diagnostic: ORIGIN_MISMATCH</strong></p><p>Your browser did not provide a trusted local form origin or a browser-verified same-origin form navigation. Nothing was changed.</p><p>Open the full private URL from the currently running OpenCMMC terminal and submit its built-in form. OpenCMMC accepts known local HTTP origins and browser-confirmed same-origin navigation through ChromeOS port forwarding, but still rejects cross-site requests and requires session and form-token checks.</p><p><strong>Safe request classification:</strong> <code>{{.}}</code></p><p>This line contains only predefined categories. It does not reveal tokens, cookies, URLs, file paths or assessment evidence. If the form still fails, share only this classification and the running version.</p></main></body></html>`))
+
 func (u *localUI) ServeHTTP(w http.ResponseWriter,r *http.Request) {
     w.Header().Set("X-OpenCMMC-Version",releaseVersion)
     w.Header().Set("Cache-Control","no-store")
@@ -338,7 +346,7 @@ func (u *localUI) ServeHTTP(w http.ResponseWriter,r *http.Request) {
             w.WriteHeader(http.StatusForbidden)
             switch reason {
             case "ORIGIN_MISMATCH":
-                _,_=io.WriteString(w,`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>OpenCMMC | Browser origin blocked</title><style>` + openCMMCTheme + `</style></head><body>` + openCMMCRecoveryHeader + `<main class="recovery-page"><h1>Browser origin blocked</h1><p><strong>Diagnostic: ORIGIN_MISMATCH</strong></p><p>Your browser did not provide a trusted local form origin or a browser-verified same-origin form navigation. Nothing was changed.</p><p>Open the full private URL from the currently running OpenCMMC terminal and submit its built-in form. OpenCMMC accepts known local HTTP origins and browser-confirmed same-origin navigation through ChromeOS port forwarding, but still rejects cross-site requests and requires session and form-token checks.</p><p><strong>Safe request classification:</strong> <code>`+localUIOriginDiagnostics(r,u.port)+`</code></p><p>This line contains only predefined categories. It does not reveal tokens, cookies, URLs, file paths or assessment evidence. If the form still fails, share only this classification and the running version.</p></main></body></html>`)
+                _ = localUIOriginBlockedHTML.Execute(w, localUIOriginDiagnostics(r, u.port))
             case "UNSUPPORTED_FORM_TYPE":
                 _,_=io.WriteString(w,`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>OpenCMMC | Form format blocked</title><style>` + openCMMCTheme + `</style></head><body>` + openCMMCRecoveryHeader + `<main class="recovery-page"><h1>Unsupported browser form</h1><p><strong>Diagnostic: UNSUPPORTED_FORM_TYPE</strong></p><p>Your browser did not send one of OpenCMMC's supported form formats. The request was not saved. Open the workbench directly on the local URL and use the built-in form, without browser extensions that rewrite requests.</p><p>If this continues, report only this diagnostic code. Never share your private session URL, cookies or evidence.</p></main></body></html>`)
             default:
