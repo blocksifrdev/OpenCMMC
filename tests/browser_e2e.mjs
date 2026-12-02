@@ -135,7 +135,47 @@ try {
     await page.getByRole("heading",{name:"Your next steps are ready."}).waitFor();
     await page.getByRole("heading",{name:"PCI DSS",exact:true}).waitFor();
     await page.getByRole("heading",{name:"HIPAA / HITECH",exact:true}).waitFor();
-    await page.getByRole("link",{name:"Return to my CMMC workspace"}).click();
+    await page.getByRole("button",{name:"Create or update my free workspace"}).click();
+    await page.getByRole("heading",{name:"Your compliance work, together."}).waitFor();
+    await page.locator('.grid a[href="/universal?framework=pci"]').click();
+    async function addUniversalCriterion(title) {
+        const form=page.locator('form[action="/universal/requirement"]');
+        if (!(await form.isVisible())) await page.getByText("Add a source-linked requirement",{exact:true}).click();
+        await form.locator('input[name="edition"]').fill("Synthetic test edition");
+        await form.locator('input[name="reference"]').fill("TEST-ACCESS");
+        await form.locator('input[name="title"]').fill(title);
+        await form.locator('select[name="topic"]').selectOption("access");
+        await form.getByRole("button",{name:"Save requirement"}).click();
+        await page.getByRole("heading",{name:title,exact:true}).waitFor();
+    }
+    await addUniversalCriterion("Synthetic payment access criterion");
+    await page.getByText("Add approved local evidence",{exact:true}).click();
+    const sharedForm=page.locator('form[action="/universal/evidence"]');
+    await sharedForm.locator('input[name="label"]').fill("One synthetic shared file");
+    await sharedForm.locator('select[name="topic"]').selectOption("access");
+    await sharedForm.locator('input[name="file"]').setInputFiles({name:"synthetic.txt",mimeType:"text/plain",buffer:Buffer.from("Synthetic shared evidence only")});
+    await sharedForm.locator('input[name="approved"]').check();
+    await sharedForm.getByRole("button",{name:"Attach once, reuse when relevant"}).click();
+    async function universalReview(decision) {
+        await page.getByText("Record or update your review",{exact:true}).click();
+        const form=page.locator('form[action="/universal/review"]');
+        await form.locator('select[name="decision"]').selectOption(decision);
+        await form.locator('input[name="reviewer"]').fill("Synthetic role");
+        await form.locator('textarea[name="rationale"]').fill("Synthetic evidence review, not compliance");
+        await form.locator('input[name="evidence"]').check();
+        await form.getByRole("button",{name:"Save this review"}).click();
+        await page.getByRole("status").filter({hasText:"Your framework-specific review was saved."}).waitFor();
+    }
+    await universalReview("REVIEWED_SUPPORTING");
+    await page.locator('.grid a[href="/universal?framework=hipaa"]').click();
+    await addUniversalCriterion("Synthetic healthcare access criterion");
+    await page.getByText(/Recorded decision: NOT_REVIEWED/).waitFor();
+    await universalReview("GAP");
+    await page.getByText(/1 evidence files reused across reviews/).waitFor();
+    await page.getByRole("link",{name:"Read and print this framework's report"}).click();
+    await page.getByRole("heading",{name:"HIPAA / HITECH",exact:true}).waitFor();
+    await page.getByText("Coverage is unknown.",{exact:true}).waitFor();
+    await page.getByRole("link",{name:"CMMC workbench",exact:true}).click();
     await page.getByText("Not sure which level to choose?", {exact: true}).click();
     await page.getByText(/Your actual obligation comes from your contract/).waitFor();
 
