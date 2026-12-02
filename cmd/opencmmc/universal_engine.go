@@ -3,6 +3,7 @@ package main
 import (
     "crypto/sha256"
     "encoding/hex"
+    "encoding/csv"
     "errors"
     "html/template"
     "io"
@@ -16,7 +17,8 @@ import (
 
 const universalSchema="opencmmc.universal.v1"
 const universalMaxEvidence=64
-const universalMaxRequirements=300
+const universalMaxRequirements=2000
+const universalMaxCatalogBytes=512<<10
 const universalMaxFile=5<<20
 
 type sharedControl struct {ID, Title, Action, Examples string}
@@ -57,6 +59,7 @@ type universalRequirement struct {
     Title string `json:"title"`
     Topic string `json:"topic"`
     Origin string `json:"origin"`
+    CatalogSHA256 string `json:"catalog_sha256,omitempty"`
     Decision string `json:"decision"`
     Reviewer string `json:"reviewer,omitempty"`
     Rationale string `json:"rationale,omitempty"`
@@ -91,7 +94,8 @@ func validateUniversal(ws universalWorkspace)error{
     for _,r:=range ws.Requirements{
         _,topic:=sharedByID(r.Topic);key:=r.Framework+"\x00"+strings.ToLower(r.Edition)+"\x00"+strings.ToLower(r.Reference)
         if !universalID(r.ID)||ids[r.ID]||refs[key]||!selected[r.Framework]||!topic||!universalText(r.Edition,100)||!universalText(r.Reference,120)||!universalText(r.Title,240)||!universalDecision(r.Decision)||len(r.Evidence)>8{return errors.New("invalid or duplicate requirement")}
-        if r.Origin!="USER_ENTERED" && r.Origin!="DRAFT_STARTER"{return errors.New("invalid requirement provenance")}
+        if r.Origin!="USER_ENTERED" && r.Origin!="DRAFT_STARTER" && r.Origin!="USER_IMPORTED"{return errors.New("invalid requirement provenance")}
+        if r.Origin=="USER_IMPORTED"{d,e:=hex.DecodeString(r.CatalogSHA256);if e!=nil||len(d)!=32||r.CatalogSHA256!=strings.ToLower(r.CatalogSHA256){return errors.New("invalid imported catalog digest")}}else if r.CatalogSHA256!=""{return errors.New("unexpected catalog digest")}
         ids[r.ID]=true;refs[key]=true
         if r.Decision!="NOT_REVIEWED" {
             if !universalText(r.Reviewer,120)||!universalText(r.Rationale,1000){return errors.New("reviewer role and rationale are required")}
@@ -173,6 +177,35 @@ func (u *localUI) addUniversalRequirement(r *http.Request)error{
     ws.Requirements=append(ws.Requirements,universalRequirement{ID:id,Framework:r.FormValue("framework"),Edition:strings.TrimSpace(r.FormValue("edition")),Reference:strings.TrimSpace(r.FormValue("reference")),Title:strings.TrimSpace(r.FormValue("title")),Topic:r.FormValue("topic"),Origin:"USER_ENTERED",Decision:"NOT_REVIEWED"})
     return u.saveUniversal(ws)
 }
+// Import authorized, customer-supplied criteria atomically. A fingerprint
+// establishes byte identity only, not publisher identity, mapping accuracy or completeness.
+func (u *localUI) importUniversalCatalog(r *http.Request)error{
+    ws,err:=u.readUniversal();if err!=nil{return err}
+    if r.FormValue("approved")!="yes"{return errors.New("confirm authorized catalog use")}
+    framework:=r.FormValue("framework");edition:=strings.TrimSpace(r.FormValue("edition"))
+    if !universalText(edition,100){return errors.New("provide the applicable edition")}
+    selected:=false;for _,id:=range ws.Frameworks{if id==framework{selected=true}}
+    if !selected{return errors.New("select a workspace framework first")}
+    f,_,err:=r.FormFile("catalog");if err!=nil{return err};defer f.Close()
+    b,err:=io.ReadAll(io.LimitReader(f,universalMaxCatalogBytes+1));if err!=nil{return err}
+    if len(b)==0||len(b)>universalMaxCatalogBytes{return errors.New("catalog exceeds 512 KiB or is empty")}
+    digest:=snapshotDigest(b)
+    if digest!=strings.TrimSpace(r.FormValue("digest")){return errors.New("catalog fingerprint does not match")}
+    reader:=csv.NewReader(strings.NewReader(string(b)));reader.FieldsPerRecord=3
+    header,err:=reader.Read();if err!=nil||strings.Join(header,",")!="reference,title,topic"{return errors.New("catalog header must be reference,title,topic")}
+    added:=0
+    for {
+        row,e:=reader.Read();if e==io.EOF{break};if e!=nil{return errors.New("invalid CSV row")}
+        if len(ws.Requirements)>=universalMaxRequirements{return errors.New("requirement count limit")}
+        id,e:=universalNewID();if e!=nil{return e}
+        ws.Requirements=append(ws.Requirements,universalRequirement{ID:id,Framework:framework,Edition:edition,Reference:strings.TrimSpace(row[0]),Title:strings.TrimSpace(row[1]),Topic:strings.TrimSpace(row[2]),Origin:"USER_IMPORTED",CatalogSHA256:digest,Decision:"NOT_REVIEWED"})
+        added++
+    }
+    if added==0{return errors.New("catalog contains no criteria")}
+    // validateUniversal checks all duplicate keys and topic IDs. No existing
+    // record is modified and no partial batch reaches the filesystem.
+    return u.saveUniversal(ws)
+}
 func (u *localUI) universalEvidenceStatus(e universalEvidence)string{
     root,err:=u.universalRoot(false);if err!=nil{return "MISSING_OR_UNSAFE"}
     b,err:=snapshotReadFile(root,"evidence/evidence-"+e.ID+".bin",universalMaxFile);if err!=nil{return "MISSING_OR_UNSAFE"}
@@ -218,12 +251,16 @@ func (u *localUI) reviewUniversal(r *http.Request)error{
 type universalEvidenceView struct{universalEvidence; Status string; Checked bool}
 type universalRequirementView struct{universalRequirement; TopicName, CurrentStatus string; Choices []universalEvidenceView}
 type universalFrameworkView struct{frameworkEntry; Items, Reviewed, Gaps, NeedsEvidence, Supporting int}
+type universalTopicView struct{sharedControl; Items, Reviewed, EvidenceCount, Gaps int; FrameworkNames []string}
 type universalPage struct{
     CSRF,Flash,Active,Mode string
     Exists bool
     Frameworks []universalFrameworkView
     Available []frameworkEntry
     Topics []sharedControl
+    Shared []universalTopicView
+    Next string
+    NextTitle string
     Evidence []universalEvidenceView
     Requirements []universalRequirementView
     Selected universalFrameworkView
@@ -260,6 +297,13 @@ func (u *localUI) buildUniversalPage(r *http.Request)(universalPage,error){
         if id==active{p.Selected=fv;p.Active=id}
     }
     if p.Active==""{return p,errors.New("framework is not in this workspace")}
+    for _,c:=range sharedControls{
+        v:=universalTopicView{sharedControl:c};seen:=map[string]bool{}
+        for _,item:=range ws.Requirements{if item.Topic!=c.ID{continue};v.Items++;if item.Decision!="NOT_REVIEWED"{v.Reviewed++};if item.Decision=="GAP"{v.Gaps++};if !seen[item.Framework]{f,_:=frameworkByID(item.Framework);v.FrameworkNames=append(v.FrameworkNames,f.Name);seen[item.Framework]=true}}
+        for _,e:=range p.Evidence{if e.Topic==c.ID&&e.Status=="INTEGRITY_MATCH"{v.EvidenceCount++}}
+        p.Shared=append(p.Shared,v)
+    }
+    for _,r:=range p.Requirements{if r.CurrentStatus!="REVIEWED_SUPPORTING"{p.Next=r.ID;p.NextTitle=r.Title;break}}
     return p,nil
 }
 func (u *localUI) universalHandler(w http.ResponseWriter,r *http.Request)error{
@@ -273,6 +317,7 @@ func (u *localUI) universalHandler(w http.ResponseWriter,r *http.Request)error{
     switch r.URL.Path{
     case "/universal/start":err=u.startUniversal(r);message="Your selected frameworks are ready."
     case "/universal/requirement":err=u.addUniversalRequirement(r);message="Your requirement was saved."
+    case "/universal/import":err=u.importUniversalCatalog(r);message="Your catalog was imported. Review each criterion before relying on it."
     case "/universal/evidence":err=u.attachUniversalEvidence(r);message="Your evidence was saved locally and is available for reuse."
     case "/universal/review":err=u.reviewUniversal(r);message="Your framework-specific review was saved."
     default:return errors.New("unknown universal action")
@@ -290,21 +335,21 @@ var universalHTML=template.Must(template.New("universal").Parse(`<!doctype html>
 </style></head><body><header><div><strong>OpenCMMC | Universal Compliance Workspace</strong><p>Collect once. Review each requirement on its own merits.</p><a href="/">CMMC workbench</a> · <a href="/compliance">Compliance wizard</a> · <a href="/universal">My workspace</a></div></header><main>
 {{if .Flash}}<p role="status" class="notice">{{.Flash}}</p>{{end}}
 {{if not .Exists}}<h1>Let's organize your compliance work.</h1><p>Choose the frameworks you need to investigate. You can record your own source-linked requirements, attach reusable evidence and review each one independently.</p>{{else if eq .Mode "report"}}
-<p class="tag">FRAMEWORK-SPECIFIC READINESS RECORD</p><h1>{{.Selected.Name}}</h1><p>{{.Selected.Kind}} · User-entered and draft starter criteria only.</p>
+<p class="tag">FRAMEWORK-SPECIFIC READINESS RECORD</p><h1>{{.Selected.Name}}</h1><p>{{.Selected.Kind}} · User-entered, user-imported and draft starter criteria only.</p>
 <section><h2>Your recorded progress</h2><p>{{.Selected.Reviewed}} of {{.Selected.Items}} recorded items reviewed. {{.Selected.Gaps}} reported gaps · {{.Selected.NeedsEvidence}} evidence issues or needs · {{.Selected.Supporting}} supporting-evidence reviews.</p><p><strong>Coverage is unknown.</strong> This is not a score or complete assessment. No automatic compliance determination, certification, attestation or legal applicability decision is made.</p></section>
-{{range .Requirements}}<article><h2>{{.Title}}</h2><p>{{.Edition}} · {{.Reference}} · {{.Origin}}</p><p>Shared topic: {{.TopicName}} · Recorded decision: {{.Decision}} · Evidence-aware status: {{.CurrentStatus}}</p>{{if .Reviewer}}<p>Reviewer role: {{.Reviewer}} · {{.ReviewedAt}}</p><p>Rationale: {{.Rationale}}</p>{{end}}{{range .Choices}}{{if .Checked}}<p>Selected evidence: {{.Label}} · {{.Status}} · {{.CapturedAt}}<br><small class="wrap">SHA-256: {{.SHA256}}</small></p>{{end}}{{end}}</article>{{else}}<p>No criteria recorded. Add the applicable source-linked requirements before relying on this record.</p>{{end}}
+{{range .Requirements}}<article><h2>{{.Title}}</h2><p>{{.Edition}} · {{.Reference}} · {{.Origin}}</p>{{if .CatalogSHA256}}<p class="wrap">Imported CSV SHA-256: {{.CatalogSHA256}}</p>{{end}}<p>Shared topic: {{.TopicName}} · Recorded decision: {{.Decision}} · Evidence-aware status: {{.CurrentStatus}}</p>{{if .Reviewer}}<p>Reviewer role: {{.Reviewer}} · {{.ReviewedAt}}</p><p>Rationale: {{.Rationale}}</p>{{end}}{{range .Choices}}{{if .Checked}}<p>Selected evidence: {{.Label}} · {{.Status}} · {{.CapturedAt}}<br><small class="wrap">SHA-256: {{.SHA256}}</small></p>{{end}}{{end}}</article>{{else}}<p>No criteria recorded. Add the applicable source-linked requirements before relying on this record.</p>{{end}}
 <p>Publisher: <a href="{{.Selected.Source}}" rel="noopener noreferrer" target="_blank">Official source</a>. Confirm applicable edition, scope and independent review. Matching bytes do not establish effectiveness, relevance or authenticity. Print to approved storage only; review sensitive information before sharing.</p><p class="no-print"><a href="/universal?framework={{.Active}}">Return to workspace</a></p>
 {{else}}
 <h1>Your compliance work, together.</h1><p>{{len .Frameworks}} frameworks selected · {{len .Evidence}} local evidence files · {{.LinkedCount}} recorded evidence relationships · {{.ReusedCount}} evidence files reused across reviews.</p>
 <p class="notice"><strong>Readiness planning and user-recorded reviews.</strong> You supply or verify applicable requirements. Shared topics are not authoritative crosswalks; each framework decision is recorded separately. The CMMC-specific assessment remains a separate workbench.</p>
-<div class="grid">{{range .Frameworks}}<a href="/universal?framework={{.ID}}"><strong>{{.Name}}</strong><br><small>{{.Reviewed}} / {{.Items}} recorded items reviewed</small></a>{{end}}</div>
+<section><h2>What should I do next?</h2>{{if .Next}}<p><a href="#review-{{.Next}}">{{.NextTitle}}</a></p><p>Review this item, select relevant evidence and record what remains uncertain.</p>{{else if .Requirements}}<p>All recorded items have supporting-evidence reviews. Check applicability, missing criteria and independent effectiveness before drawing conclusions.</p>{{else}}<p>Add an authorized catalog or a first source-linked criterion below.</p>{{end}}<p><a href="#shared">See common work across frameworks</a> · <a href="#library">Add or reuse evidence</a></p></section><div class="grid">{{range .Frameworks}}<a href="/universal?framework={{.ID}}"><strong>{{.Name}}</strong><br><small>{{.Reviewed}} / {{.Items}} recorded items reviewed</small></a>{{end}}</div>
 <section><h2>You're working on {{.Selected.Name}}</h2><p>{{.Selected.Value}}</p><p><a href="{{.Selected.Source}}" target="_blank" rel="noopener noreferrer">Official publisher</a> · <a href="/universal/report?framework={{.Active}}">Read and print this framework's report</a></p>
 {{if not .Requirements}}<p><strong>Your next step:</strong> add the first applicable requirement from the authorized edition. You do not need to enter proprietary text, just a reference and your own short description.</p>{{end}}
-<details {{if not .Requirements}}open{{end}}><summary>Add a source-linked requirement</summary><form method="post" action="/universal/requirement"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="framework" value="{{.Active}}"><label>Edition or rule version<input name="edition" required maxlength="100" placeholder="Example: 2024 edition"></label><label>Requirement identifier or clause<input name="reference" required maxlength="120" placeholder="Example: applicable clause ID"></label><label>In your own words, what needs review?<input name="title" required maxlength="240"></label><label>Which shared topic does it relate to?<select name="topic" required><option value="">Choose a topic</option>{{range .Topics}}<option value="{{.ID}}">{{.Title}}</option>{{end}}</select></label><button>Save requirement</button></form></details></section>
-{{range .Requirements}}<article><h3>{{.Title}}</h3><p class="tag">{{.Edition}} · {{.Reference}} · {{.Origin}}</p><p>Shared topic: {{.TopicName}} · Recorded decision: {{.Decision}} · Current status: <strong>{{.CurrentStatus}}</strong></p><details><summary>Record or update your review</summary><form method="post" action="/universal/review"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="framework" value="{{$.Active}}"><input type="hidden" name="requirement" value="{{.ID}}"><label>What did your review find?<select name="decision" required><option value="">Choose an outcome</option><option value="NEEDS_EVIDENCE" {{if eq .Decision "NEEDS_EVIDENCE"}}selected{{end}}>More evidence needed</option><option value="GAP" {{if eq .Decision "GAP"}}selected{{end}}>A gap needs attention</option><option value="REVIEWED_SUPPORTING" {{if eq .Decision "REVIEWED_SUPPORTING"}}selected{{end}}>Reviewer found supporting evidence</option><option value="SCOPE_REVIEW" {{if eq .Decision "SCOPE_REVIEW"}}selected{{end}}>Scope requires review</option></select></label><label>Reviewer role (avoid personal details)<input name="reviewer" value="{{.Reviewer}}" maxlength="120" required></label><label>What did you check, and what remains uncertain?<textarea name="rationale" maxlength="1000" required>{{.Rationale}}</textarea></label><fieldset><legend>Choose evidence relevant to this specific requirement</legend>{{range .Choices}}<label><input type="checkbox" name="evidence" value="{{.ID}}" {{if .Checked}}checked{{end}} {{if ne .Status "INTEGRITY_MATCH"}}disabled{{end}}> {{.Label}} · {{.Status}}</label>{{else}}<p>No shared evidence for this topic yet. Add a file in the library below.</p>{{end}}</fieldset><p class="muted">This review does not automatically change any other framework. Supporting evidence is not a verified compliance result.</p><button>Save this review</button></form></details></article>{{end}}
+<details><summary>Import an authorized requirement catalog</summary><p>Use a CSV with exactly three columns: <code>reference,title,topic</code>. Enter your own authorized short descriptions and a shared topic ID. Do not include secrets or proprietary text without permission. Blank or duplicate references and unknown topics are rejected without saving the batch.</p><p><a href="#shared">Find the shared topic IDs</a>. The fingerprint verifies the CSV bytes, not publisher authenticity or completeness.</p><form method="post" action="/universal/import" enctype="multipart/form-data"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="framework" value="{{.Active}}"><label>Edition or rule version<input name="edition" required maxlength="100"></label><label>Expected SHA-256 fingerprint (from an independently checked copy)<input name="digest" required maxlength="64" pattern="[a-f0-9]{64}"></label><label>Authorized CSV file<input type="file" name="catalog" accept=".csv,text/csv" required></label><label><input type="checkbox" name="approved" value="yes" required> I am authorized to use this catalog and have checked its source.</label><button>Import my criteria</button></form></details><details {{if not .Requirements}}open{{end}}><summary>Add a source-linked requirement</summary><form method="post" action="/universal/requirement"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="framework" value="{{.Active}}"><label>Edition or rule version<input name="edition" required maxlength="100" placeholder="Example: 2024 edition"></label><label>Requirement identifier or clause<input name="reference" required maxlength="120" placeholder="Example: applicable clause ID"></label><label>In your own words, what needs review?<input name="title" required maxlength="240"></label><label>Which shared topic does it relate to?<select name="topic" required><option value="">Choose a topic</option>{{range .Topics}}<option value="{{.ID}}">{{.Title}}</option>{{end}}</select></label><button>Save requirement</button></form></details></section>
+{{range .Requirements}}<article id="review-{{.ID}}"><h3>{{.Title}}</h3><p class="tag">{{.Edition}} · {{.Reference}} · {{.Origin}}</p><p>Shared topic: {{.TopicName}} · Recorded decision: {{.Decision}} · Current status: <strong>{{.CurrentStatus}}</strong></p><details><summary>Record or update your review</summary><form method="post" action="/universal/review"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="framework" value="{{$.Active}}"><input type="hidden" name="requirement" value="{{.ID}}"><label>What did your review find?<select name="decision" required><option value="">Choose an outcome</option><option value="NEEDS_EVIDENCE" {{if eq .Decision "NEEDS_EVIDENCE"}}selected{{end}}>More evidence needed</option><option value="GAP" {{if eq .Decision "GAP"}}selected{{end}}>A gap needs attention</option><option value="REVIEWED_SUPPORTING" {{if eq .Decision "REVIEWED_SUPPORTING"}}selected{{end}}>Reviewer found supporting evidence</option><option value="SCOPE_REVIEW" {{if eq .Decision "SCOPE_REVIEW"}}selected{{end}}>Scope requires review</option></select></label><label>Reviewer role (avoid personal details)<input name="reviewer" value="{{.Reviewer}}" maxlength="120" required></label><label>What did you check, and what remains uncertain?<textarea name="rationale" maxlength="1000" required>{{.Rationale}}</textarea></label><fieldset><legend>Choose evidence relevant to this specific requirement</legend>{{range .Choices}}<label><input type="checkbox" name="evidence" value="{{.ID}}" {{if .Checked}}checked{{end}} {{if ne .Status "INTEGRITY_MATCH"}}disabled{{end}}> {{.Label}} · {{.Status}}</label>{{else}}<p>No shared evidence for this topic yet. Add a file in the library below.</p>{{end}}</fieldset><p class="muted">This review does not automatically change any other framework. Supporting evidence is not a verified compliance result.</p><button>Save this review</button></form></details></article>{{end}}
 <section id="library"><h2>One shared evidence library</h2><p>Attach an approved file once. When reviewing another requirement linked to the same topic, select the relevant existing file rather than uploading it again.</p>{{range .Evidence}}<p><strong>{{.Label}}</strong> · {{.Topic}} · {{.Status}}<br><small>{{.CapturedAt}}</small></p>{{else}}<p>Nothing attached yet. Start with a made-up practice file.</p>{{end}}
 <details><summary>Add approved local evidence</summary><form method="post" action="/universal/evidence" enctype="multipart/form-data"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="framework" value="{{.Active}}"><label>Short non-sensitive label<input name="label" required maxlength="120" placeholder="Example: Practice access review"></label><label>Shared topic<select name="topic" required><option value="">Choose a topic</option>{{range .Topics}}<option value="{{.ID}}">{{.Title}}</option>{{end}}</select></label><label>File (up to 5 MiB)<input type="file" name="file" required></label><label><input type="checkbox" name="approved" value="yes" required> I have approved the file and local encrypted storage. I will not enter unapproved sensitive or controlled information.</label><button>Attach once, reuse when relevant</button></form></details></section>
-<details><summary>Explore shared control topics</summary>{{range .Topics}}<article><h3>{{.Title}}</h3><p>{{.Action}}</p><p>Evidence ideas: {{.Examples}}</p></article>{{end}}</details>
+<section id="shared"><h2>Do common work once</h2><p>These are suggested shared topics, not verified equivalence. The counts come from your own recorded criteria and files, not from a compliance score.</p>{{range .Shared}}<details><summary>{{.Title}} · {{.Items}} recorded criteria · {{.EvidenceCount}} integrity-matching files</summary><p>Topic ID: <code>{{.ID}}</code></p><p>{{.Action}}</p><p>Evidence ideas: {{.Examples}}</p><p>{{.Reviewed}} recorded reviews · {{.Gaps}} gaps</p><p>Frameworks with recorded criteria in this topic: {{range .FrameworkNames}}{{.}}; {{else}}None yet{{end}}</p></details>{{end}}</section>
 <section><h2>Keep your work safe</h2><p>Universal records and evidence are in the separate universal-compliance folder. Stop the app and preserve that entire folder on approved encrypted storage before upgrading. The existing CMMC backup does not include this workspace. The app does not encrypt these files.</p></section>
 {{end}}
 {{if ne .Mode "report"}}<section><h2>{{if .Exists}}Add another framework{{else}}Choose your frameworks{{end}}</h2><form method="post" action="/universal/start"><input type="hidden" name="csrf" value="{{.CSRF}}">{{range .Available}}<label><input type="checkbox" name="framework" value="{{.ID}}"> {{.Name}}</label>{{end}}<button>Save my framework choices</button></form><p class="muted">Adding frameworks preserves existing work.</p></section>{{end}}
