@@ -67,6 +67,7 @@ Usage:
   opencmmc cmmc universal-backup --data-dir ./private-assessment --archive ./approved-encrypted-backups/universal.zip
   opencmmc cmmc universal-verify-backup --archive ./approved-encrypted-backups/universal.zip
   opencmmc cmmc universal-restore-backup --archive ./approved-encrypted-backups/universal.zip --out-dir ./restored-universal
+  opencmmc cmmc universal-observe --data-dir ./private-assessment --fail-on-attention
   opencmmc cmmc init --level 2 --scope "enclave-1" --out workspace.json
   opencmmc cmmc assess --input workspace.json --evidence-dir ./evidence --json readiness.json
   opencmmc cmmc objectives-init --level 2 --scope "enclave-1" --out objectives.json
