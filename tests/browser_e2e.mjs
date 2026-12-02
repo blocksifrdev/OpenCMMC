@@ -125,6 +125,17 @@ try {
     assert.ok(!page.url().includes("access="), "private access code was retained in the browser URL");
     await page.getByRole("heading", {name: "You don\u0027t have to figure out CMMC alone."}).waitFor();
     await page.getByRole("heading", {name: "Your first step"}).waitFor();
+    await page.getByRole("link",{name:"Help me choose my compliance frameworks"}).click();
+    await page.getByRole("heading",{name:"What would you like help with?"}).waitFor();
+    await page.getByLabel("Work with health or patient information",{exact:true}).check();
+    await page.getByLabel("Accept or process card payments",{exact:true}).check();
+    await page.getByRole("button",{name:"Show me what to consider"}).click();
+    await page.getByRole("heading",{name:"Here is what may matter to you."}).waitFor();
+    await page.getByRole("button",{name:"Make my action plan"}).click();
+    await page.getByRole("heading",{name:"Your next steps are ready."}).waitFor();
+    await page.getByRole("heading",{name:"PCI DSS",exact:true}).waitFor();
+    await page.getByRole("heading",{name:"HIPAA / HITECH",exact:true}).waitFor();
+    await page.getByRole("link",{name:"Return to my CMMC workspace"}).click();
     await page.getByText("Not sure which level to choose?", {exact: true}).click();
     await page.getByText(/Your actual obligation comes from your contract/).waitFor();
 
