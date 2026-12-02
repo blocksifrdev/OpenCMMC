@@ -593,16 +593,19 @@ label{display:block;margin-top:12px;font-weight:600}form{padding:15px 0;border-t
 .item{padding:16px;border:1px solid #e2e7ee;border-radius:9px;margin:12px 0}small{color:#4d5c6e}
 .optional-services{border-color:#cfc7b8;background:#fffdfa}.service-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.service-card{padding:15px;border:1px solid #ded7cd;border-radius:10px;background:#fff}.service-card h3{margin:0;font-size:17px}.service-card p{font-size:14px;line-height:1.5}.service-card a{font-weight:650}@media(max-width:900px){.service-grid{grid-template-columns:1fr}}
 @media(max-width:740px){.grid{grid-template-columns:1fr}.sidebar{max-height:250px}}
-</style></head><body><header class="top"><div>BLOCKSIFR / OPEN SOURCE</div><h1>OpenCMMC</h1><div>Local CMMC evidence workbench | No subscription, no cloud</div></header>
-<main><div class="intro"><small>OpenCMMC build: <strong>{{.Version}}</strong></small><p><strong>Readiness, not certification.</strong> Reviewer decisions and matching hashes do not establish security control effectiveness. No SPRS submission, C3PAO accreditation or government endorsement. Keep CUI inside an approved boundary.</p></div>
+
+/* Customer-first presentation; no external assets or script. */
+:root{color:#24231f;background:#f7f5ef;line-height:1.55} .top{background:#171714;padding:24px clamp(18px,5vw,64px)} .top h1{font-size:30px;letter-spacing:-.04em}main{max-width:1180px;padding:clamp(14px,3vw,32px)}.intro,.panel{border-color:#dedbd1;border-radius:16px;padding:clamp(16px,3vw,28px)}h2{line-height:1.2;margin-top:0}a{color:#175266;text-underline-offset:3px}button{background:#24231f;padding:12px 18px;min-height:44px;font:inherit;font-weight:650}input,select,textarea{min-height:44px}a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid #876724;outline-offset:3px}.control{padding:12px 8px;overflow-wrap:anywhere}.grid>*{min-width:0}.eyebrow{font-size:12px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:#645c4e}.journey{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:18px 0}.journey div{border:1px solid #dedbd1;border-radius:10px;padding:14px}.journey p{margin:5px 0 0;font-size:14px}.next-step{border-left:3px solid #876724;padding-left:14px}.service-card{overflow-wrap:anywhere}@media(max-width:740px){.journey{grid-template-columns:1fr}.top h1{font-size:26px}.sidebar{max-height:220px}}
+</style></head><body><header class="top"><div>BLOCKSIFR / OPEN SOURCE</div><h1>OpenCMMC</h1><div>Your private, free CMMC readiness workspace</div></header>
+<main><div class="intro"><div class="eyebrow">Your compliance concierge</div><h2>{{if .HasWorkspace}}Welcome back. Let’s see what needs attention.{{else}}You don’t have to figure out CMMC alone.{{end}}</h2><p>Understand what is required, organize what you can show, and find what still needs work. Take it one step at a time. Your readiness workspace is free, with no account or subscription.</p><div class="journey"><div><strong>1. Understand</strong><p>Choose a requirement and read what is expected.</p></div><div><strong>2. Review</strong><p>Record what you know and add approved local evidence.</p></div><div><strong>3. Decide</strong><p>Review gaps with your team, then decide how to address them.</p></div></div><p class="muted"><strong>Your privacy:</strong> information stays on this computer. OpenCMMC does not encrypt evidence at rest; use approved encrypted storage and keep CUI inside an approved boundary.</p><details><summary>Technical details and limits</summary><small>OpenCMMC build: <strong>{{.Version}}</strong></small><p><strong>Readiness, not certification.</strong> Reviewer decisions and matching hashes do not establish security control effectiveness. No SPRS submission, C3PAO accreditation or government endorsement. Keep CUI inside an approved boundary.</p></details></div>
 {{if not .HasWorkspace}}
-<section class="panel"><h2>Create an offline assessment</h2><p>Choose your baseline and name the actual system or enclave boundary. Your data will stay on this device.</p>
+<section class="panel"><h2>Create an offline assessment</h2><p>Start by choosing the CMMC level required by your contract. If you are exploring, use a made-up system name and synthetic information. Your data stays on this device.</p>
 <form method="post" action="/create"><input type="hidden" name="csrf" value="{{.CSRF}}">
 <label>CMMC level<select name="level"><option value="2">Level 2, 110 requirements</option><option value="1">Level 1, 15 safeguarding items</option></select></label>
-<label>System / enclave scope<input name="scope" maxlength="256" required placeholder="Example: Nonproduction demo enclave"></label>
+<label>System name (technical scope)<input name="scope" maxlength="256" required placeholder="Example: Nonproduction demo enclave"></label>
 <p><button type="submit">Create assessment</button></p></form></section>
 {{else}}
-<section class="panel"><h2>{{.Scope}}</h2><p class="muted">{{.Summary}}</p>
+<section class="panel"><h2>{{.Scope}}</h2><p class="muted">{{.Summary}}</p><p class="next-step"><strong>Your next step:</strong> choose a requirement, review what it asks for, then record your decision and supporting evidence. You can return to the other requirements later.</p>
 <p><a href="/export">Export local JSON findings</a> | <small>Results must be independently reviewed before external use.</small></p>
 {{if .IsObjective}}
 <details><summary><strong>Import NIST assessment objectives from the official CSV (Level 2)</strong></summary>
@@ -642,7 +645,8 @@ label{display:block;margin-top:12px;font-weight:600}form{padding:15px 0;border-t
 {{end}}
 </section></div>
 <section class="panel optional-services" aria-label="Optional BlockSiFr services">
-<h2>Want to go further?</h2>
+<h2>Choose how you want to move forward</h2>
+<p><strong>Do it yourself:</strong> use the free workspace and share your exported findings with your authorized IT team. <strong>Prefer expert help?</strong> Explore the optional services below and arrange scope and pricing separately before authorizing any work.</p>
 <p>OpenCMMC's local readiness assessment remains free. These are <strong>optional, separately operated BlockSiFr services</strong>, not required to complete your report.</p>
 <div class="service-grid">
 <article class="service-card"><h3>CortexTrace</h3><p><strong>Fixing findings with an AI coding assistant?</strong> Explore governed coding sessions, change-impact review and execution evidence before merge or deployment.</p><p><a href="/handoff?service=cortextrace">Prepare a private CortexTrace request</a> | <a href="https://exchange.blocksifr.com/solutions/software-delivery-governance" target="_blank" rel="noopener noreferrer">Service overview</a></p></article>
