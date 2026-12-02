@@ -135,7 +135,22 @@ try {
     await page.getByRole("heading",{name:"Your next steps are ready."}).waitFor();
     await page.getByRole("heading",{name:"PCI DSS",exact:true}).waitFor();
     await page.getByRole("heading",{name:"HIPAA / HITECH",exact:true}).waitFor();
-    await page.getByRole("link",{name:"Return to my CMMC workspace"}).click();
+    await page.getByRole("button",{name:"Open my universal workspace"}).click();
+    await page.getByRole("heading",{name:"Let's organize your compliance work."}).waitFor();
+    await page.locator('input[name="scope"]').fill("Synthetic universal workspace");
+    await page.locator('input[name="approved"]').check();
+    await page.getByRole("button",{name:"Create my workspace"}).click();
+    await page.getByRole("heading",{name:"Your value so far"}).waitFor();
+    const universalEvidence=page.locator('form:has(input[name="op"][value="evidence"])');
+    await universalEvidence.locator('input[name="label"]').fill("Synthetic universal record");
+    await universalEvidence.locator('input[name="file"]').setInputFiles({name:"synthetic.txt",mimeType:"text/plain",buffer:Buffer.from("synthetic universal evidence")});
+    await universalEvidence.locator('input[name="approved"]').check();
+    await universalEvidence.getByRole("button",{name:"Add evidence"}).click();
+    await page.locator("#evidence").getByText("Synthetic universal record",{exact:true}).waitFor();
+    await page.getByRole("link",{name:"Read framework readiness report"}).first().click();
+    await page.getByText("No catalog is imported. No conclusion about readiness can be made.",{exact:true}).waitFor();
+    await page.getByRole("link",{name:"Return to your workspace"}).click();
+    await page.getByRole("link",{name:"CMMC workbench",exact:true}).click();
     await page.getByText("Not sure which level to choose?", {exact: true}).click();
     await page.getByText(/Your actual obligation comes from your contract/).waitFor();
 

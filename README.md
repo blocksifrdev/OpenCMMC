@@ -16,7 +16,7 @@ OpenCMMC gives you a free, private place to organize that work, one requirement 
 
 ## Beyond CMMC: a compliance concierge in development
 
-The new local compliance discovery wizard helps you choose relevant frameworks based on what your business does, not on acronyms you already know. It includes 50 catalog entries, an explainable shortlist and a printable starter plan. **This source feature is not yet in the published download.** CMMC remains the implemented assessment workbench; other entries are discovery and planning only. Confirm applicable legal obligations, editions and assessment methods independently.
+The new local compliance discovery wizard helps you choose relevant frameworks based on what your business does, not on acronyms you already know. It includes 50 catalog entries, an explainable shortlist and a printable starter plan. **This source feature is not yet in the published download.** The universal workspace adds 24 shared planning controls, deduplicated local evidence, authorized CSV requirement import, separate reviewer findings and printable/JSON reports for any selected framework. Official catalog completeness, applicability and cross-framework mappings are not independently verified; the dedicated CMMC workflow remains separate. Confirm applicable legal obligations, editions and assessment methods independently.
 
 ## Start wherever you are
 
