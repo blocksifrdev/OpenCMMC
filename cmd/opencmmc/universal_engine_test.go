@@ -27,7 +27,7 @@ func TestUniversalEvidenceReuseAndIsolatedDecisions(t *testing.T) {
     evidence:=[]string{universalDigest(b)}
     review:=universalReview{Status:"REVIEW_RECORDED",Owner:"QA",Note:"Synthetic review only",Evidence:evidence}
     w.Shared["UC05"]=review
-    if r:=universalReportFor(w,w.Frameworks[0]);r.Reviewed!=0||r.Open!=1{t.Fatal("shared review inherited")}
+    if r:=universalReportFor(w,w.Frameworks[0]);r.Reviewed!=0||r.Open!=1||len(r.Findings[0].SuggestedEvidence)!=1||len(r.Findings[0].Evidence)!=0{t.Fatal("shared evidence should be suggested, not inherited")}
     w.Frameworks[0].Requirements[0].Review=review
     if e=universalValidate(w);e!=nil{t.Fatal(e)}
     if r:=universalReportFor(w,w.Frameworks[1]);r.Reviewed!=0||r.Open!=1{t.Fatal("cross-framework review inherited")}

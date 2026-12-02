@@ -190,12 +190,21 @@ func (u *localUI) universalAction(w http.ResponseWriter,r *http.Request) error {
     token,e:=localUISecret();dest:="/universal";if e==nil{u.flashToken=token;u.flashMessage="Your universal workspace was saved.";dest+="?saved="+token}
     http.Redirect(w,r,dest,http.StatusSeeOther);return nil
 }
-type universalFinding struct { ID,Title,Source,Status,Owner,Note string; Controls,Evidence []string }
+type universalFinding struct { ID,Title,Source,Status,Owner,Note string; Controls,Evidence []string; SuggestedEvidence []string }
 type universalReport struct {
     Framework,Name,Edition,SourceSHA256,Scope,LibraryVersion,Notice string
     CatalogStatus string
     Imported,Unmapped,Reviewed,Gaps,Open int
     Findings []universalFinding
+}
+// Suggestions are derived from user-supplied shared-control links, never applied
+// as evidence or a finding without explicit review.
+func universalSuggestedEvidence(w universalWorkspace,item universalRequirement) []string {
+    wanted:=map[string]bool{}
+    for _,control:=range item.Controls{for _,id:=range w.Shared[control].Evidence{wanted[id]=true}}
+    out:=[]string{}
+    for _,e:=range w.Evidence{if wanted[e.ID]{out=append(out,e.ID)}}
+    return out
 }
 func universalReportFor(w universalWorkspace,f universalFramework) universalReport {
     entry,_:=universalFindFramework(f.ID)
@@ -205,7 +214,7 @@ func universalReportFor(w universalWorkspace,f universalFramework) universalRepo
         s:=item.Review.Status;if s==""{s="NOT_STARTED"}
         r.Imported++;if len(item.Controls)==0{r.Unmapped++}
         if s=="GAP"{r.Gaps++}else if s=="REVIEW_RECORDED"{r.Reviewed++}else{r.Open++}
-        r.Findings=append(r.Findings,universalFinding{ID:item.ID,Title:item.Title,Source:item.Source,Status:s,Owner:item.Review.Owner,Note:item.Review.Note,Controls:item.Controls,Evidence:item.Review.Evidence})
+        r.Findings=append(r.Findings,universalFinding{ID:item.ID,Title:item.Title,Source:item.Source,Status:s,Owner:item.Review.Owner,Note:item.Review.Note,Controls:item.Controls,Evidence:item.Review.Evidence,SuggestedEvidence:universalSuggestedEvidence(w,item)})
     }
     return r
 }

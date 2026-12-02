@@ -1,6 +1,7 @@
 // Real Chromium acceptance test for the entirely local OpenCMMC workbench.
 // Synthetic assessment only. Never print private access URLs or cookies.
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { spawn } from "node:child_process";
 import http from "node:http";
 import { readFile, mkdtemp, rm } from "node:fs/promises";
@@ -149,6 +150,36 @@ try {
     await page.locator("#evidence").getByText("Synthetic universal record",{exact:true}).waitFor();
     await page.getByRole("link",{name:"Read framework readiness report"}).first().click();
     await page.getByText("No catalog is imported. No conclusion about readiness can be made.",{exact:true}).waitFor();
+    await page.getByRole("link",{name:"Return to your workspace"}).click();
+    const csv = Buffer.from("id,title,source,shared_controls\nSYN-1,Synthetic review,Synthetic test catalog,UC05\n");
+    const digest = createHash("sha256").update(csv).digest("hex");
+    for (const framework of ["hipaa","pci"]) {
+      const importer=page.locator('form:has(input[name="op"][value="import"]):has(input[name="framework"][value="'+framework+'"])');
+      await importer.locator("xpath=..").locator("summary").click();
+      await importer.locator('input[name="edition"]').fill("Synthetic test edition");
+      await importer.locator('input[name="digest"]').fill(digest);
+      await importer.locator('input[name="catalog"]').setInputFiles({name:"synthetic.csv",mimeType:"text/csv",buffer:csv});
+      await importer.locator('input[name="approved"]').check();
+      await importer.getByRole("button",{name:"Import requirement catalog"}).click();
+    }
+    const shared=page.locator('form:has(input[name="control"][value="UC05"])');
+    await shared.locator("xpath=..").locator("summary").click();
+    await shared.locator('select[name="status"]').selectOption("REVIEW_RECORDED");
+    await shared.locator('input[name="owner"]').fill("Synthetic QA");
+    await shared.locator('textarea[name="note"]').fill("Shared evidence review");
+    await shared.locator('input[name="evidence"]').check();
+    await shared.getByRole("button",{name:"Save shared review"}).click();
+    const hipaa=page.locator('form:has(input[name="op"][value="review"]):has(input[name="framework"][value="hipaa"])');
+    await hipaa.locator("xpath=..").locator("summary").click();
+    await hipaa.getByText(/Suggested from shared task/).waitFor();
+    assert.equal(await hipaa.locator('input[name="evidence"]').isChecked(),false);
+    await hipaa.locator('select[name="status"]').selectOption("REVIEW_RECORDED");
+    await hipaa.locator('input[name="owner"]').fill("Synthetic QA");
+    await hipaa.locator('textarea[name="note"]').fill("Separate synthetic HIPAA review");
+    await hipaa.locator('input[name="evidence"]').check();
+    await hipaa.getByRole("button",{name:"Save requirement review"}).click();
+    await page.locator('a[href="/universal/report?framework=pci"]').click();
+    await page.getByText("NOT_STARTED",{exact:true}).waitFor();
     await page.getByRole("link",{name:"Return to your workspace"}).click();
     await page.getByRole("link",{name:"CMMC workbench",exact:true}).click();
     await page.getByText("Not sure which level to choose?", {exact: true}).click();
