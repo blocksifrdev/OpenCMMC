@@ -18,7 +18,7 @@ type universalGraphTopic struct {
     ID, Title, Action, Impact, Priority, NextAction string
     Frameworks []string
     Items []universalGraphItem
-    RecordedGaps, IntegrityIssues, EvidenceNeeded, ScopeReview, NotReviewed int
+    RecordedGaps, IntegrityIssues, EvidenceNeeded, ScopeReview, NotReviewed, TopicReviewNeeded int
     Supporting, MatchingFiles, Pending int
 }
 type universalGraph struct {
@@ -33,7 +33,7 @@ func universalImpactRank(s string)int{
 func universalTopicPriority(t universalGraphTopic)int{
     if t.IntegrityIssues>0{return 4}
     if t.RecordedGaps>0{return 3}
-    if t.ScopeReview>0||t.EvidenceNeeded>0{return 2}
+    if t.ScopeReview>0||t.EvidenceNeeded>0||t.TopicReviewNeeded>0{return 2}
     if t.NotReviewed>0{return 1}
     return 0
 }
@@ -65,6 +65,7 @@ func buildUniversalGraph(ws universalWorkspace,status map[string]string)universa
             f,_:=frameworkByID(r.Framework)
             if !seen[r.Framework]{seen[r.Framework]=true;t.Frameworks=append(t.Frameworks,f.Name)}
             current:=r.Decision
+            if !publisherTopicConfirmed(r){current="TOPIC_REVIEW_REQUIRED";t.TopicReviewNeeded++}
             for _,id:=range r.Evidence{if status[id]!="INTEGRITY_MATCH"{current="EVIDENCE_CHECK_FAILED";break}}
             if r.Decision=="GAP"{t.RecordedGaps++}
             if current=="EVIDENCE_CHECK_FAILED"{t.IntegrityIssues++}
@@ -79,7 +80,7 @@ func buildUniversalGraph(ws universalWorkspace,status map[string]string)universa
         switch universalTopicPriority(t){
         case 4:t.Priority="Check evidence first";t.NextAction="Investigate the missing or changed evidence; preserve the recorded review and reassess its relevance."
         case 3:t.Priority="Address recorded gaps";t.NextAction=control.Action
-        case 2:t.Priority="Resolve uncertainty";t.NextAction="Confirm scope and collect relevant evidence, then review each criterion separately."
+        case 2:t.Priority="Resolve uncertainty";t.NextAction="Confirm scope and local topic associations, collect relevant evidence, then review each criterion separately."
         case 1:t.Priority="Start reviewing";t.NextAction=control.Action
         default:t.Priority="Monitor and reassess";t.NextAction="Confirm applicability, completeness and independent effectiveness before drawing conclusions."
         }
