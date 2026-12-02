@@ -72,3 +72,33 @@ func TestUniversalAllCatalogEntries(t *testing.T){
     if len(ws.Requirements)!=58{t.Fatal("missing user-entered criteria")}
     if err=u.addUniversalRequirement(universalPost("/universal/requirement",url.Values{"framework":{"pci"},"edition":{"Synthetic test edition"},"reference":{"TEST-1"},"title":{"Duplicate"},"topic":{"review"}}));err==nil{t.Fatal("duplicate criterion accepted")}
 }
+
+func TestUniversalCatalogAtomicImportAndReport(t *testing.T){
+    root,err:=initUIRoot(t.TempDir());if err!=nil{t.Fatal(err)}
+    u:=&localUI{root:root}
+    if err=u.startUniversal(universalPost("/universal/start",url.Values{"framework":{"pci","hipaa"}}));err!=nil{t.Fatal(err)}
+    imp:=func(body,digest string)error{
+        var b bytes.Buffer;form:=multipart.NewWriter(&b)
+        for k,v:=range map[string]string{"framework":"pci","edition":"Synthetic test edition","approved":"yes","digest":digest}{if e:=form.WriteField(k,v);e!=nil{return e}}
+        f,e:=form.CreateFormFile("catalog","synthetic.csv");if e!=nil{return e};if _,e=f.Write([]byte(body));e!=nil{return e};if e=form.Close();e!=nil{return e}
+        r:=httptest.NewRequest(http.MethodPost,"/universal/import",&b);r.Header.Set("Content-Type",form.FormDataContentType())
+        return u.importUniversalCatalog(r)
+    }
+    valid:="reference,title,topic\nTEST-1,Practice access,access\nTEST-2,Practice recovery,recovery\n"
+    if err=imp(valid,"bad");err==nil{t.Fatal("bad digest accepted")}
+    if err=imp(valid,snapshotDigest([]byte(valid)));err!=nil{t.Fatal(err)}
+    before,err:=os.ReadFile(filepath.Join(root,"universal-compliance","workspace.json"));if err!=nil{t.Fatal(err)}
+    for _,bad:=range []string{
+        "reference,title,topic\nTEST-3,New valid row,access\nTEST-1,Duplicate,access\n",
+        "reference,title,topic\nTEST-3,Unknown topic,invalid\n",
+        "wrong,title,topic\nTEST-3,Wrong header,access\n",
+    }{if err=imp(bad,snapshotDigest([]byte(bad)));err==nil{t.Fatal("invalid batch accepted")}}
+    after,err:=os.ReadFile(filepath.Join(root,"universal-compliance","workspace.json"));if err!=nil{t.Fatal(err)}
+    if !bytes.Equal(before,after){t.Fatal("rejected batch changed workspace")}
+    ws,err:=u.readUniversal();if err!=nil{t.Fatal(err)}
+    if len(ws.Requirements)!=2||ws.Requirements[0].CatalogSHA256!=snapshotDigest([]byte(valid)){t.Fatal("source fingerprint missing")}
+    if err=u.addUniversalRequirement(universalPost("/universal/requirement",url.Values{"framework":{"hipaa"},"edition":{"Synthetic edition"},"reference":{"OTHER-FRAMEWORK"},"title":{"Other review"},"topic":{"privacy"}}));err!=nil{t.Fatal(err)}
+    out:=httptest.NewRecorder()
+    if err=u.universalHandler(out,httptest.NewRequest(http.MethodGet,"/universal/report?framework=pci&format=json",nil));err!=nil{t.Fatal(err)}
+    if !strings.Contains(out.Body.String(),"TEST-1")||!strings.Contains(out.Body.String(),"UNKNOWN")||strings.Contains(out.Body.String(),"OTHER-FRAMEWORK"){t.Fatal("incorrect or cross-framework JSON")}
+}
