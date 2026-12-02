@@ -34,6 +34,7 @@ const maxUICSV = 12 << 20
 type localUI struct {
     root, port, secret string
     mu sync.Mutex
+    flashToken, flashMessage string
 }
 type localUIState struct {
     Mode string `json:"mode"`
@@ -50,6 +51,12 @@ type localUIPage struct {
     HasWorkspace bool
     IsObjective bool
     MissingCatalog bool
+    Guidance localGuide
+    NextID, NextTitle, Flash string
+    Report bool
+    EvidenceLibrary []localEvidenceRecord
+    Level int
+    Reviewed, Total int
 }
 
 func localUISecret() (string, error) {
@@ -309,7 +316,7 @@ func (u *localUI) ServeHTTP(w http.ResponseWriter,r *http.Request) {
     // Preserve normal browser Origin on local form POSTs without ever sending
     // a Referer to external services. Bootstrap, errors, and downloads keep
     // the stricter no-referrer default.
-    if r.Method=="GET" && (r.URL.Path=="/" || r.URL.Path=="/handoff") {
+    if r.Method=="GET" && (r.URL.Path=="/" || r.URL.Path=="/handoff" || r.URL.Path=="/report") {
         w.Header().Set("Referrer-Policy","same-origin")
     }
     if r.Method=="POST" {
@@ -343,7 +350,8 @@ func (u *localUI) ServeHTTP(w http.ResponseWriter,r *http.Request) {
     defer u.mu.Unlock()
     var err error
     switch {
-    case r.Method=="GET" && r.URL.Path=="/": err=u.view(w,r)
+    case r.Method=="GET" && (r.URL.Path=="/" || r.URL.Path=="/report"): err=u.view(w,r)
+    case r.Method=="POST" && r.URL.Path=="/reuse": err=u.reuseEvidence(r)
     case r.Method=="POST" && r.URL.Path=="/create": err=u.create(r)
     case r.Method=="POST" && r.URL.Path=="/import": err=u.importCSV(r)
     case r.Method=="POST" && r.URL.Path=="/decide": err=u.decide(r)
@@ -353,10 +361,17 @@ func (u *localUI) ServeHTTP(w http.ResponseWriter,r *http.Request) {
     case r.Method=="POST" && r.URL.Path=="/handoff": err=u.prepareHandoff(w,r)
     default: http.NotFound(w,r);return
     }
-    if err!=nil {http.Error(w,"OpenCMMC: "+err.Error(),http.StatusBadRequest);return}
+    if err!=nil {u.showWorkError(w,r,err);return}
     if r.Method=="POST" && r.URL.Path!="/handoff" {
         dest:="/"
-        if control:=r.FormValue("control");control!="" {dest="/?control="+url.QueryEscape(control)}
+        q:=url.Values{}
+        if control:=r.FormValue("control");control!="" {q.Set("control",control)}
+        if token,e:=localUISecret();e==nil {
+            u.flashToken=token
+            u.flashMessage=map[string]string{"/create":"Your workspace is ready.","/import":"Your objective list was imported. Independent source review is still required.","/decide":"Your review was saved.","/evidence":"Your evidence was attached locally.","/reuse":"Your existing evidence was linked. Review its relevance separately."}[r.URL.Path]
+            q.Set("saved",token)
+        }
+        if len(q)>0 {dest="/?"+q.Encode()}
         http.Redirect(w,r,dest,http.StatusSeeOther)
     }
 }
@@ -504,7 +519,8 @@ func (u *localUI) export(w http.ResponseWriter,r *http.Request) error {
 }
 func (u *localUI) view(w http.ResponseWriter,r *http.Request) error {
     state,err:=u.state();if err!=nil{return err}
-    p:=localUIPage{CSRF:u.secret,Version:releaseVersion,Mode:state.Mode,HasWorkspace:state.Mode!=""}
+    p:=localUIPage{CSRF:u.secret,Version:releaseVersion,Mode:state.Mode,HasWorkspace:state.Mode!="",Level:state.Level,Report:r.URL.Path=="/report"}
+    if u.flashToken!="" && r.URL.Query().Get("saved")==u.flashToken {p.Flash=u.flashMessage;u.flashToken="";u.flashMessage=""}
     if !p.HasWorkspace{return uiHTML.Execute(w,p)}
     _,statuses,summary,err:=u.assessed();if err!=nil{return err}
     p.Summary=summary
@@ -514,9 +530,11 @@ func (u *localUI) view(w http.ResponseWriter,r *http.Request) error {
         p.Scope=ws.Scope
         for i:=range ws.Controls {
             c:=ws.Controls[i]
-            p.Controls=append(p.Controls,localUIControl{ID:c.ID,Description:c.Family,Status:statuses[c.ID]})
+            g:=guideFor(c.ID)
+            p.Controls=append(p.Controls,localUIControl{ID:c.ID,Description:g.Title,Status:statuses[c.ID]})
+            if c.Claim!="UNASSESSED" {p.Reviewed++}
             if sel==c.ID || sel=="" && i==0 {
-                p.Selected=c.ID;p.SelectedText=c.Family;p.SelectedStatus=statuses[c.ID]
+                p.Selected=c.ID;p.SelectedText=c.Family;p.SelectedStatus=statuses[c.ID];p.Guidance=g
                 copy:=c;p.Basic=&copy
             }
         }
@@ -525,15 +543,23 @@ func (u *localUI) view(w http.ResponseWriter,r *http.Request) error {
         p.Scope=ws.Scope;p.IsObjective=true
         for i:=range ws.Controls{
             c:=ws.Controls[i]
-            p.Controls=append(p.Controls,localUIControl{ID:c.ID,Description:c.RequirementText,Status:statuses[c.ID]})
+            g:=guideFor(c.ID)
+            description:=g.Title;if description=="" {description=c.RequirementText}
+            p.Controls=append(p.Controls,localUIControl{ID:c.ID,Description:description,Status:statuses[c.ID]})
+            reviewed:=len(c.Objectives)>0;for _,o:=range c.Objectives{if o.Decision=="UNASSESSED"{reviewed=false}}
+            if reviewed{p.Reviewed++}
             if sel==c.ID || sel=="" && i==0{
-                p.Selected=c.ID;p.SelectedText=c.RequirementText;p.SelectedStatus=statuses[c.ID]
+                p.Selected=c.ID;p.SelectedText=c.RequirementText;p.SelectedStatus=statuses[c.ID];p.Guidance=g
                 p.Objectives=c.Objectives
                 p.MissingCatalog=len(c.Objectives)==0
             }
         }
     }
+    p.Total=len(p.Controls)
+    for _,c:=range p.Controls{if c.Status=="UNASSESSED" || c.Status=="OBJECTIVE_LIST_MISSING" || c.Status=="UNRESOLVED" || c.Status=="GAP" || c.Status=="REVIEWER_REPORTED_GAP" || c.Status=="UNVERIFIABLE" || c.Status=="SCOPE_REVIEW_REQUIRED"{p.NextID=c.ID;p.NextTitle=c.Description;break}}
+    p.EvidenceLibrary,err=u.collectEvidenceRecords();if err!=nil{return err}
     w.Header().Set("Content-Type","text/html; charset=utf-8")
+    if p.Report{return localReportHTML.Execute(w,p)}
     return uiHTML.Execute(w,p)
 }
 func openLocalBrowser(target string) error {
@@ -594,16 +620,16 @@ label{display:block;margin-top:12px;font-weight:600}form{padding:15px 0;border-t
 .optional-services{border-color:#cfc7b8;background:#fffdfa}.service-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.service-card{padding:15px;border:1px solid #ded7cd;border-radius:10px;background:#fff}.service-card h3{margin:0;font-size:17px}.service-card p{font-size:14px;line-height:1.5}.service-card a{font-weight:650}@media(max-width:900px){.service-grid{grid-template-columns:1fr}}
 @media(max-width:740px){.grid{grid-template-columns:1fr}.sidebar{max-height:250px}}
 </style></head><body><header class="top"><div>BLOCKSIFR / OPEN SOURCE</div><h1>OpenCMMC</h1><div>Your private readiness workspace | No subscription, no cloud</div></header>
-<main><div class="intro"><small>OpenCMMC build: <strong>{{.Version}}</strong></small>{{if not .HasWorkspace}}<h2>You don&#39;t have to figure out CMMC alone.</h2><p>Know what you need to do. Know what you can show. Know what still needs attention. We will help you work through one requirement at a time.</p>{{else}}<h2>Welcome back. Work at your own pace.</h2><p>Choose a requirement, record what you know and see what still needs attention.</p>{{end}}<p><strong>Keep your information safe:</strong> OpenCMMC stores evidence on this computer but does not encrypt it at rest. Use made-up information until your organization approves the software and encrypted storage for controlled data.</p><details><summary>What this tool can and cannot prove</summary><p><strong>Readiness, not certification.</strong> Reviewer decisions and matching hashes do not establish security control effectiveness. No SPRS submission, C3PAO accreditation or government endorsement. Keep CUI inside an approved boundary.</p></details></div>
+<main>{{if .Flash}}<p class="guide" role="status"><strong>{{.Flash}}</strong></p>{{end}}<div class="intro"><small>OpenCMMC build: <strong>{{.Version}}</strong></small>{{if not .HasWorkspace}}<h2>You don&#39;t have to figure out CMMC alone.</h2><p>Know what you need to do. Know what you can show. Know what still needs attention. We will help you work through one requirement at a time.</p>{{else}}<h2>Welcome back. Work at your own pace.</h2><p>Choose a requirement, record what you know and see what still needs attention.</p>{{end}}<p><strong>Keep your information safe:</strong> OpenCMMC stores evidence on this computer but does not encrypt it at rest. Use made-up information until your organization approves the software and encrypted storage for controlled data.</p><details><summary>What this tool can and cannot prove</summary><p><strong>Readiness, not certification.</strong> Reviewer decisions and matching hashes do not establish security control effectiveness. No SPRS submission, C3PAO accreditation or government endorsement. Keep CUI inside an approved boundary.</p></details></div>
 {{if not .HasWorkspace}}
 <section class="panel"><h2>Create an offline assessment</h2><p>Start with the level your contract calls for, or try a made-up practice workspace to learn how it works.</p><div class="guide"><h3>Your first step</h3><p>For practice, choose Level 1 and enter a name such as &quot;My practice workspace&quot;. Use no real company or customer data. If you already know your requirements, select the appropriate level below.</p><details><summary>Not sure which level to choose?</summary><p>Level 1 covers 15 basic safeguarding requirements. Level 2 tracks 110 requirement identifiers and needs an independently verified official assessment-objective list for objective-level review. Your actual obligation comes from your contract; this tool does not decide it for you.</p></details></div>
 <form method="post" action="/create"><input type="hidden" name="csrf" value="{{.CSRF}}">
-<label>CMMC level<select name="level"><option value="2">Level 2, 110 requirements</option><option value="1">Level 1, 15 safeguarding items</option></select></label>
+<label>CMMC level<select name="level" required><option value="" selected disabled>Choose your level</option><option value="1">Level 1, 15 safeguarding items</option><option value="2">Level 2, 110 requirements</option></select></label>
 <label>Name the system you are reviewing<input name="scope" maxlength="256" required placeholder="Example: My practice workspace"></label><p class="muted">For real assessments, use the name of the authorized system or enclave boundary.</p>
 <p><button type="submit">Create assessment</button></p></form></section>
 {{else}}
 <section class="panel"><h2>{{.Scope}}</h2><p class="muted">{{.Summary}}</p>
-<p><a href="/export">Export local JSON findings</a> | <small>Take a copy of your progress. Results must be independently reviewed before external use.</small></p>
+<div class="guide"><h3>Your progress</h3><p>{{.Reviewed}} of {{.Total}} requirements have reviewer decisions recorded. This is activity, not proof of compliance.</p><progress value="{{.Reviewed}}" max="{{.Total}}" aria-label="Requirements with reviewer decisions"></progress>{{if .NextID}}<p><a href="/?control={{.NextID}}">Suggested next review: {{if .NextTitle}}{{.NextTitle}}{{else}}{{.NextID}}{{end}}</a></p>{{else}}<p>Review the report with your team and confirm remaining obligations.</p>{{end}}</div><p><a href="/report">Read your readiness report</a> | <a href="#evidence-library">Your evidence library</a> | <a href="/export">Export local JSON findings</a> | <small>Take a copy of your progress. Results must be independently reviewed before external use.</small></p>
 {{if .IsObjective}}
 <details><summary><strong>Import NIST assessment objectives from the official CSV (Level 2)</strong></summary>
 <p class="muted">Obtain the official NIST SP 800-171A supplemental CSV and expected digest independently, using an approved staging process. This importer does not reconcile the CSV with the authoritative PDF. Import is blocked after decisions have been recorded.</p>
@@ -612,8 +638,8 @@ label{display:block;margin-top:12px;font-weight:600}form{padding:15px 0;border-t
 <label>Independently verified SHA-256<input name="expected_sha256" required pattern="[0-9a-f]{64}" maxlength="64"></label>
 <p><button type="submit">Import objective catalog</button></p></form></details>
 {{end}}</section>
-<div class="grid"><aside class="panel sidebar"><h2>Requirements</h2><p class="muted">Choose any item to review. You can return to another item at any time.</p>{{range .Controls}}<a class="control" href="/?control={{.ID}}"><strong>{{.ID}}</strong> | {{.Status}}</a>{{end}}</aside>
-<section class="panel"><h2>Requirement {{.Selected}}</h2><p>{{.SelectedText}}</p><p><strong>Status: {{.SelectedStatus}}</strong></p><div class="guide"><h3>What should I do next?</h3><ol class="steps"><li>Read the requirement above and think about how it applies to the system you are reviewing.</li><li>Record what you know, including anything missing or uncertain.</li><li>Attach an approved local file if it helps explain your finding. A file alone is not proof that a safeguard works.</li></ol><details><summary>What could I use as evidence?</summary><p>Depending on the requirement, a policy, a configuration record or a documented test result may help. For practice, use a made-up text file. Avoid passwords, private access links and unapproved controlled information.</p></details></div>
+<div class="grid"><aside class="panel sidebar"><h2>Requirements</h2><p class="muted">Choose any item to review. You can return to another item at any time.</p>{{range .Controls}}<a class="control" href="/?control={{.ID}}">{{if .Description}}<strong>{{.Description}}</strong><br>{{end}}<small>{{.ID}} | {{.Status}}</small></a>{{end}}</aside>
+<section class="panel"><h2>Requirement {{.Selected}}</h2>{{if .Guidance.Title}}<h3>{{.Guidance.Title}}</h3><p>{{.Guidance.Meaning}}</p><p><strong>Try this:</strong> {{.Guidance.Action}}</p><p><strong>Evidence ideas:</strong> {{.Guidance.Evidence}}</p><details><summary>Source and technical context</summary><p>{{.SelectedText}}</p><p>{{.Guidance.Source}} (explanatory guidance, not authoritative wording or assessment criteria).</p></details>{{else}}<p>{{.SelectedText}}</p>{{end}}<p><strong>Status: {{.SelectedStatus}}</strong></p><div class="guide"><h3>What should I do next?</h3><ol class="steps"><li>Read the requirement above and think about how it applies to the system you are reviewing.</li><li>Record what you know, including anything missing or uncertain.</li><li>Attach an approved local file if it helps explain your finding. A file alone is not proof that a safeguard works.</li></ol><details><summary>What could I use as evidence?</summary><p>Depending on the requirement, a policy, a configuration record or a documented test result may help. For practice, use a made-up text file. Avoid passwords, private access links and unapproved controlled information.</p></details></div>
 {{if .IsObjective}}
 {{if .MissingCatalog}}<p>Your Level 2 objective list is not ready yet. Open the import option above and follow its instructions to add an independently verified official CSV. You can still export your current readiness record. This requirement is not established.</p>{{end}}
 {{range .Objectives}}
@@ -626,7 +652,7 @@ label{display:block;margin-top:12px;font-weight:600}form{padding:15px 0;border-t
 <p><button type="submit">Save objective decision</button></p></form>
 <form method="post" action="/evidence" enctype="multipart/form-data"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="control" value="{{$.Selected}}"><input type="hidden" name="objective" value="{{.ID}}">
 <label>Attach local evidence file (up to 10 MiB)<input type="file" name="file" required></label><p><button type="submit">Attach evidence locally</button></p></form>
-<p class="muted">{{len .Evidence}} local evidence reference(s). Attachment integrity alone does not prove effectiveness.</p></div>
+<p class="muted">{{len .Evidence}} local evidence reference(s). Attachment integrity alone does not prove effectiveness.</p>{{if $.EvidenceLibrary}}<details><summary>Reuse existing evidence</summary><form method="post" action="/reuse"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="control" value="{{$.Selected}}"><input type="hidden" name="objective" value="{{.ID}}"><label>Choose evidence from your library<select name="evidence" required><option value="">Choose an item</option>{{range $.EvidenceLibrary}}<option value="{{.Path}}">{{.Label}} ({{.CapturedAt}})</option>{{end}}</select></label><p class="muted">Linking does not change your decision or establish effectiveness.</p><button>Link existing evidence</button></form></details>{{end}}</div>
 {{end}}
 {{else}}
 {{with .Basic}}
@@ -637,10 +663,12 @@ label{display:block;margin-top:12px;font-weight:600}form{padding:15px 0;border-t
 <p><button type="submit">Save requirement review</button></p></form>
 <form method="post" action="/evidence" enctype="multipart/form-data"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="control" value="{{$.Selected}}">
 <label>Attach local evidence file (up to 10 MiB)<input type="file" name="file" required></label><p><button type="submit">Attach evidence locally</button></p></form>
-<p class="muted">{{len .Evidence}} local evidence reference(s).</p>
+<p class="muted">{{len .Evidence}} local evidence reference(s).</p>{{if $.EvidenceLibrary}}<details><summary>Reuse existing evidence</summary><form method="post" action="/reuse"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="control" value="{{$.Selected}}"><label>Choose evidence from your library<select name="evidence" required><option value="">Choose an item</option>{{range $.EvidenceLibrary}}<option value="{{.Path}}">{{.Label}} ({{.CapturedAt}})</option>{{end}}</select></label><p class="muted">Linking does not change your decision or establish effectiveness.</p><button>Link existing evidence</button></form></details>{{end}}
 {{end}}
 {{end}}
 </section></div>
+<section class="panel" id="evidence-library"><h2>Your evidence library</h2><p>These files are already linked to your workspace. Reuse a relevant file from the requirement form above instead of uploading another copy.</p>{{if .EvidenceLibrary}}{{range .EvidenceLibrary}}<div class="item"><strong>{{.Label}}</strong><p class="muted">Captured: {{.CapturedAt}} | {{len .Links}} relationship(s)</p>{{range .Links}}<p><a href="/?control={{.Control}}">{{.Control}} {{.Objective}}</a></p>{{end}}<details><summary>Local file reference and fingerprint</summary><p style="overflow-wrap:anywhere">{{.Path}} | {{.SHA256}}</p></details></div>{{end}}{{else}}<p>No evidence linked yet. Choose a requirement and attach an approved practice file.</p>{{end}}<p class="muted">A relationship is not a verified finding. Keep the workspace on approved encrypted storage.</p></section>
+<section class="panel"><h2>Keep your work safe</h2><p>Before upgrading or moving to a different computer, stop OpenCMMC and preserve the whole private-assessment folder on approved encrypted storage. Never delete it to resolve an error.</p><details><summary>Backup and recovery help</summary><p>Use the packaged backup instructions and the local backup, verify-backup and restore-backup commands. Restore into a separate new folder, not over your current workspace. Backups are not encrypted by OpenCMMC.</p><p>For a separate assessment, close this session and launch with a new approved data directory. The current workspace cannot be overwritten by the create form.</p></details></section>
 <section class="panel optional-services" aria-label="Optional BlockSiFr services">
 <h2>Want to go further?</h2><p class="muted">Only if you need it. Your free workbench is yours to use without these services.</p>
 <p>OpenCMMC's local readiness assessment remains free. These are <strong>optional, separately operated BlockSiFr services</strong>, not required to complete your report.</p>
