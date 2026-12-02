@@ -40,6 +40,7 @@ func universalBackupValidate(files map[string][]byte) (universalWorkspace,error)
     for _,e:=range ws.Evidence {
         b,ok:=files[universalBackupName(e.ID)]
         if !ok||len(b)==0||len(b)>universalMaxFile||snapshotDigest(b)!=e.SHA256{return ws,errors.New("missing, oversized or changed evidence; preserve original workspace")}
+        if err:=validateProviderMetadata(e);err!=nil{return ws,err}
     }
     return ws,nil
 }
