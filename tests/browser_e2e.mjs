@@ -123,11 +123,20 @@ try {
     await page.goto(first.privateUrl, {waitUntil: "domcontentloaded"});
     await page.getByRole("heading", {name: "Create an offline assessment"}).waitFor();
     assert.ok(!page.url().includes("access="), "private access code was retained in the browser URL");
+    await page.getByRole("heading", {name: "You don\u0027t have to figure out CMMC alone."}).waitFor();
+    await page.getByRole("heading", {name: "Your first step"}).waitFor();
+    await page.getByText("Not sure which level to choose?", {exact: true}).click();
+    await page.getByText(/Your actual obligation comes from your contract/).waitFor();
 
     await createAssessment(page, "1", "Synthetic Chromium Level 1");
+    await page.getByRole("heading", {name: "Welcome back. Work at your own pace."}).waitFor();
+    await page.getByRole("heading", {name: "What should I do next?"}).waitFor();
+    await page.getByText("What could I use as evidence?", {exact: true}).click();
+    await page.getByText(/For practice, use a made-up text file/).waitFor();
     await recordGap(page);
     await page.getByText(/Gaps: 1/).waitFor();
     const evidenceForm = page.locator('form[action="/evidence"]').first();
+    await evidenceForm.locator('input[name="label"]').fill("Practice access review");
     await evidenceForm.locator('input[name="file"]').setInputFiles({
         name: "synthetic-proof.txt",
         mimeType: "text/plain",
@@ -135,6 +144,34 @@ try {
     });
     await evidenceForm.getByRole("button", {name: "Attach evidence locally"}).click();
     await page.getByText(/1 local evidence reference/).waitFor();
+    await page.getByRole("status").filter({hasText:"Your evidence was attached locally."}).waitFor();
+    await page.getByRole("heading",{name:"Your evidence library"}).waitFor();
+    await page.locator("#evidence-library").getByText("Practice access review",{exact:true}).waitFor();
+    await page.getByRole("heading",{name:"Who is allowed to use your systems?"}).waitFor();
+    await page.locator(".control").nth(1).click();
+    await page.getByText("Reuse existing evidence",{exact:true}).click();
+    await page.locator('form[action="/reuse"] select').selectOption({index:1});
+    await page.getByRole("button",{name:"Link existing evidence"}).click();
+    await page.getByRole("status").filter({hasText:"Your existing evidence was linked."}).waitFor();
+    await page.getByText(/2 relationship\(s\)/).waitFor();
+    await page.getByRole("link",{name:"Read your readiness report"}).click();
+    await page.getByRole("heading",{name:"Your readiness report"}).waitFor();
+    assert.equal(await page.locator("tbody tr").count(),15);
+    await page.getByText("Readiness, not certification.",{exact:true}).waitFor();
+    await page.getByRole("link",{name:"Return to your workspace"}).click();
+    const findForm=page.locator('form:has(input[name="find"])');
+    await findForm.locator('input[name="find"]').fill("visitors");
+    await findForm.getByRole("button",{name:"Find",exact:true}).click();
+    assert.equal(await page.locator(".control").count(),1);
+    await page.getByRole("link",{name:"Show all",exact:true}).click();
+    assert.equal(await page.locator(".control").count(),15);
+    await page.getByText("Download a backup of your work",{exact:true}).click();
+    await page.locator('form[action="/backup"] input[name="approved"]').check();
+    const pendingBackup=page.waitForEvent("download");
+    await page.getByRole("button",{name:"Download verified local backup"}).click();
+    const backup=await pendingBackup;
+    const backupBytes=await readFile(await backup.path());
+    assert.equal(backupBytes.subarray(0,4).toString("hex"),"504b0304");
     await exportJSON(page);
 
     // Isolate hostile API-style requests from the browser navigation setup.

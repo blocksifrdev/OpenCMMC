@@ -55,6 +55,7 @@ type Control struct {
 	Evidence  []Evidence `json:"evidence,omitempty"`
 }
 type Evidence struct {
+	Label      string `json:"label,omitempty"`
 	Path       string `json:"path"`
 	SHA256     string `json:"sha256"`
 	CapturedAt string `json:"captured_at"`
@@ -150,6 +151,9 @@ func ValidatedWorkspace(w Workspace) error {
 		}
 		if len(c.Reviewer) > 256 || len(c.Rationale) > 2048 || len(c.Evidence) > 16 {
 			return fmt.Errorf("oversized control metadata for %q", c.ID)
+		}
+		for _, evidence := range c.Evidence {
+			if len(evidence.Label) > 120 { return fmt.Errorf("oversized evidence label for %q", c.ID) }
 		}
 		switch c.Claim {
 		case "UNASSESSED", "IMPLEMENTED", "GAP", "NOT_APPLICABLE":
