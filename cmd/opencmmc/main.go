@@ -30,6 +30,8 @@ func run(args []string, out io.Writer) error {
 		return usage(out)
 	}
 	switch args[0] {
+	case "collect-evidence":
+		return collectEvidenceCommand(args[1:], out)
 	case "scan":
 		return scanCommand(args[1:], out)
 	case "github":
@@ -55,6 +57,7 @@ func usage(w io.Writer) error {
 	_, err := fmt.Fprint(w, `OpenCMMC by BlockSiFr | free, local, evidence-first readiness
 
 Usage:
+  opencmmc collect-evidence --provider github --resource owner/name --out ./approved/observation.json --approved
   opencmmc scan --path . [--json report.json] [--html report.html] [--fail-on-gap]
   opencmmc github --repo owner/name [--json report.json] [--html report.html] [--fail-on-gap]
   opencmmc compare --before old.json --after new.json
