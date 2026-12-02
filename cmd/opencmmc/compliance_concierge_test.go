@@ -12,6 +12,7 @@ func TestComplianceConciergeCatalog(t *testing.T) {
     seen:=map[string]bool{}
     valid:=map[string]bool{}
     for _,g:=range complianceGoals{valid[g.ID]=true}
+    if len(complianceTasks)!=len(complianceGoals){t.Fatal("missing goal-specific starter task")}
     if len(complianceCatalog)!=50{t.Fatalf("expected 50 entries, got %d",len(complianceCatalog))}
     for _,f:=range complianceCatalog{
         if seen[f.ID] || f.Name=="" || f.Kind=="" || f.Value=="" || !strings.HasPrefix(f.Source,"https://"){t.Fatalf("invalid catalog entry: %s",f.ID)}
@@ -26,7 +27,7 @@ func TestComplianceConciergePlan(t *testing.T) {
     p:=buildCompliancePage("choose",[]string{"health","payments","defense","defense","unknown"},nil)
     if p.Step!="choose" || len(p.Chosen)!=3 || len(p.Cards)!=8{t.Fatalf("bad shortlist: %+v",p)}
     plan:=buildCompliancePage("plan",[]string{"health","payments","defense"},[]string{"hipaa","pci","cmmc","cmmc","iso42001","unknown"})
-    if plan.Step!="plan" || len(plan.Cards)!=3 || !plan.HasCMMC{t.Fatalf("bad plan: %+v",plan)}
+    if plan.Step!="plan" || len(plan.Cards)!=3 || len(plan.Tasks)!=3 || !plan.HasCMMC{t.Fatalf("bad plan: %+v",plan)}
     var out bytes.Buffer
     if err:=complianceHTML.Execute(&out,plan);err!=nil{t.Fatal(err)}
     for _,s:=range []string{"Your next steps are ready","HIPAA","PCI DSS","Open my CMMC workbench","not validated cross-framework control mappings","Discovery only"}{if !strings.Contains(out.String(),s){t.Fatalf("missing %s",s)}}

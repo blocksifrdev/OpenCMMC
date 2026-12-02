@@ -77,6 +77,20 @@ var complianceCatalog=[]frameworkEntry{
     {ID:"cobit", Name:"COBIT", Kind:"Governance framework", Source:"https://www.isaca.org/resources/cobit", Value:"Organize enterprise information and technology governance.", Groups:[]string{"operations"}, Assessment:"DISCOVERY_ONLY"},
 }
 type frameworkCard struct { frameworkEntry; Reason string; Selected bool }
+type complianceTask struct { Title, Action, Evidence string }
+var complianceTasks=map[string]complianceTask{
+    "security": {"Get a clear picture of what you protect", "List business-critical systems, owners, access and backup arrangements. Identify one system without a current access review.", "System inventory, access-review record, backup test notes"},
+    "contracts": {"Understand the customer request before buying an audit", "Ask the customer what report, scope, period and delivery date they actually require. Compare against records you already maintain.", "Customer request, service description, existing policy list"},
+    "defense": {"Find the exact defense contract obligations", "Identify the applicable clauses, information types, scope and required CMMC level with the contract owner. Do not upload contract or controlled information.", "Contract clause identifiers, approved boundary description, control owner list"},
+    "government": {"Confirm the government service boundary", "Identify the agency, authorization pathway, service boundary and required control baseline with your contracting or authorization owner.", "Service inventory, agency request, authorization owner"},
+    "privacy": {"Understand the personal information you handle", "List categories of personal information, processing purposes, jurisdictions and retention. Use categories, not personal records.", "Data-flow inventory, retention policy, processing-owner list"},
+    "health": {"Establish whether health-information obligations apply", "Confirm your organization's role, relevant health-information systems and partner agreements with an authorized privacy or security owner.", "System inventory, role determination, agreement inventory"},
+    "payments": {"Find where payment information travels", "Identify the payment provider and whether your systems store, process or transmit account data. Confirm scope and validation method with your acquirer.", "Payment flow diagram, provider list, scope review"},
+    "finance": {"Identify your actual regulatory and reporting scope", "Confirm entity type, regulator, jurisdictions and financial processes with the responsible legal or compliance owner.", "Entity scope statement, reporting calendar, control owner list"},
+    "ai": {"Know where AI is used and what it can affect", "List AI systems, intended uses, data categories, responsible owners and potential impacts. Do not enter prompts or private datasets here.", "AI inventory, use-case register, risk-review notes"},
+    "critical": {"Identify the systems that must keep operating", "List critical services, industrial assets, dependencies and safety constraints. Review scope with an authorized operations owner; do not run intrusive tests.", "Critical service inventory, dependency map, approved recovery procedure"},
+    "operations": {"Find the business outcome worth improving first", "Choose a measurable quality, service, continuity, safety or environmental outcome. Identify its owner and the current documented process.", "Process description, improvement log, approved performance records"},
+}
 type compliancePage struct {
     Step string
     Goals []complianceGoal
@@ -86,6 +100,7 @@ type compliancePage struct {
     HasCMMC bool
     Invalid bool
     AllCount int
+    Tasks []complianceTask
 }
 func complianceSelection(values []string,valid map[string]bool) map[string]bool {
     out:=map[string]bool{}
@@ -117,6 +132,8 @@ func buildCompliancePage(step string, goals,frameworks []string) compliancePage 
     filtered:=[]frameworkCard{}
     for _,f:=range p.Cards{if selected[f.ID]{filtered=append(filtered,f);if f.ID=="cmmc"{p.HasCMMC=true}}}
     p.Cards=filtered;p.Step="plan"
+    // Only suggest tasks related to the frameworks the user kept.
+    for _,goal:=range p.Chosen{matched:=false;for _,f:=range filtered{for _,g:=range f.Groups{if g==goal.ID{matched=true}}};if matched{if task,ok:=complianceTasks[goal.ID];ok{p.Tasks=append(p.Tasks,task)}}}
     return p
 }
 func (u *localUI) complianceWizard(w http.ResponseWriter,r *http.Request) error {
@@ -144,8 +161,9 @@ var complianceHTML=template.Must(template.New("compliance-concierge").Parse(`<!d
 {{if .Invalid}}<p role="alert">Select at least one framework from your shortlist.</p>{{end}}
 <form action="/compliance" method="get"><input type="hidden" name="step" value="plan">{{range .Chosen}}<input type="hidden" name="goal" value="{{.ID}}">{{end}}<fieldset><legend>Your shortlist</legend>{{range .Cards}}<label class="choice"><input type="checkbox" name="framework" value="{{.ID}}" checked><span><strong>{{.Name}}</strong><br><span class="tag">{{.Kind}} · {{if eq .Assessment "CMMC_WORKBENCH"}}Existing readiness workbench{{else}}Discovery and planning only{{end}}</span><br>{{.Value}}<br><small>Why shown: {{.Reason}}</small></span></label>{{end}}</fieldset><button type="submit">Make my action plan</button></form>
 {{else if eq .Step "plan"}}
-<p class="tag">STEP 3 OF 3</p><h1>Your next steps are ready.</h1><p>You have a starting plan for {{len .Cards}} selected entries. Start with work that helps across several goals before spending time on framework-specific tasks.</p>
+<p class="tag">STEP 3 OF 3</p><h1>Your next steps are ready.</h1><p>You have a starting plan for {{len .Cards}} selected entries. Start with work that helps across several goals before spending time on framework-specific tasks.</p><section class="panel"><h2>What you get right now</h2><p><strong>{{len .Cards}}</strong> potential frameworks to investigate · <strong>{{len .Tasks}}</strong> practical starting tasks · <strong>one</strong> printable plan.</p><p>No purchase required. No claim that any selected obligation applies or has been satisfied.</p></section>
 <section class="panel"><h2>Start here: your first useful hour</h2><ol><li><strong>Find the actual requirement.</strong> Review the contract, customer request, jurisdiction and relevant version with an authorized owner.</li><li><strong>Know your scope.</strong> Make a simple list of systems, information, services and people involved. Keep it locally.</li><li><strong>Know who is responsible.</strong> Identify an owner and existing policies, access records, risk records and review evidence. Do not upload private information here.</li><li><strong>Choose one gap to investigate.</strong> Record why it matters, who owns it and the next action.</li></ol><p>These are general planning activities, not validated cross-framework control mappings or a compliance score.</p></section>
+<section class="panel"><h2>Your practical starting checklist</h2><p>These suggestions are based on the frameworks you kept. They are planning steps, not requirements that have been independently mapped.</p>{{range .Tasks}}<article><h3>{{.Title}}</h3><p>{{.Action}}</p><p><strong>What to look for:</strong> {{.Evidence}}.</p></article>{{end}}</section>
 <section class="panel"><h2>Your selected frameworks</h2>{{range .Cards}}<article><h3>{{.Name}}</h3><p class="tag">{{.Kind}} · {{if eq .Assessment "CMMC_WORKBENCH"}}Readiness workbench available{{else}}Discovery only{{end}}</p><p>{{.Value}}</p><p><strong>Next:</strong> Confirm applicability, edition and assessment method with the source owner and your qualified reviewer.</p><p><a href="{{.Source}}" target="_blank" rel="noopener noreferrer">Visit official publisher (opens externally)</a></p></article>{{end}}</section>
 {{if .HasCMMC}}<section class="panel"><h2>Ready to work on CMMC?</h2><p>The existing local workbench supports Level 1 and Level 2 readiness records. Verify your contractual baseline; Level 2 objective-level review still requires an independently verified catalog.</p><a class="btn" href="/">Open my CMMC workbench</a></section>{{end}}
 <section class="panel"><h2>Keep your plan</h2><p>Print this page or save it as PDF using your browser. This wizard doesn't save your choices to a workspace. Review the plan before sharing.</p><p>Non-CMMC assessment engines, verified control mappings and evidence interoperability are not yet implemented.</p></section>
