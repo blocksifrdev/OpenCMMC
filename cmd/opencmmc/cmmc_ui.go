@@ -240,26 +240,30 @@ func localUIOriginDiagnostics(r *http.Request,port string) string {
             originClass="different-port"
         }
     }
-    site:=r.Header.Get("Sec-Fetch-Site")
-    switch site {
-    case "", "same-origin", "same-site", "cross-site", "none":
-        if site=="" {site="missing"}
-    default:
-        site="other"
+    // Map each accepted header to a literal label; never echo request bytes.
+    site := "other"
+    switch r.Header.Get("Sec-Fetch-Site") {
+    case "": site = "missing"
+    case "same-origin": site = "same-origin"
+    case "same-site": site = "same-site"
+    case "cross-site": site = "cross-site"
+    case "none": site = "none"
     }
-    mode:=r.Header.Get("Sec-Fetch-Mode")
-    switch mode {
-    case "", "navigate", "cors", "no-cors", "same-origin":
-        if mode=="" {mode="missing"}
-    default:
-        mode="other"
+    mode := "other"
+    switch r.Header.Get("Sec-Fetch-Mode") {
+    case "": mode = "missing"
+    case "navigate": mode = "navigate"
+    case "cors": mode = "cors"
+    case "no-cors": mode = "no-cors"
+    case "same-origin": mode = "same-origin"
     }
-    dest:=r.Header.Get("Sec-Fetch-Dest")
-    switch dest {
-    case "", "document", "empty", "iframe", "frame":
-        if dest=="" {dest="missing"}
-    default:
-        dest="other"
+    dest := "other"
+    switch r.Header.Get("Sec-Fetch-Dest") {
+    case "": dest = "missing"
+    case "document": dest = "document"
+    case "empty": dest = "empty"
+    case "iframe": dest = "iframe"
+    case "frame": dest = "frame"
     }
     return "origin="+originClass+"; fetch-site="+site+
         "; fetch-mode="+mode+"; fetch-dest="+dest
@@ -282,6 +286,10 @@ func (u *localUI) formAuthFailure(r *http.Request) string {
 func (u *localUI) csrfOK(r *http.Request) bool {
     return u.formAuthFailure(r)==""
 }
+// Render diagnostic classifications as ordinary text, never trusted HTML.
+// Contextual escaping is required even when the classifier uses allowlists.
+var localUIOriginBlockedHTML = template.Must(template.New("origin-blocked").Parse(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>OpenCMMC | Browser origin blocked</title><style>` + openCMMCTheme + `</style></head><body>` + openCMMCRecoveryHeader + `<main class="recovery-page"><h1>Browser origin blocked</h1><p><strong>Diagnostic: ORIGIN_MISMATCH</strong></p><p>Your browser did not provide a trusted local form origin or a browser-verified same-origin form navigation. Nothing was changed.</p><p>Open the full private URL from the currently running OpenCMMC terminal and submit its built-in form. OpenCMMC accepts known local HTTP origins and browser-confirmed same-origin navigation through ChromeOS port forwarding, but still rejects cross-site requests and requires session and form-token checks.</p><p><strong>Safe request classification:</strong> <code>{{.}}</code></p><p>This line contains only predefined categories. It does not reveal tokens, cookies, URLs, file paths or assessment evidence. If the form still fails, share only this classification and the running version.</p></main></body></html>`))
+
 func (u *localUI) ServeHTTP(w http.ResponseWriter,r *http.Request) {
     w.Header().Set("X-OpenCMMC-Version",releaseVersion)
     w.Header().Set("Cache-Control","no-store")
@@ -310,14 +318,14 @@ func (u *localUI) ServeHTTP(w http.ResponseWriter,r *http.Request) {
         // unauthenticated requests. Explain how to re-establish a local session.
         w.Header().Set("Content-Type","text/html; charset=utf-8")
         w.WriteHeader(http.StatusForbidden)
-        _,_ = io.WriteString(w,`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>OpenCMMC | Reconnect local session</title><style>body{font:16px system-ui,sans-serif;max-width:680px;margin:48px auto;padding:0 18px;line-height:1.55;color:#18283b}main{border:1px solid #d6deea;padding:24px;border-radius:12px;background:#fff}code{background:#edf0f5;padding:3px 5px}</style></head><body><main><h1>Reconnect OpenCMMC</h1><p>This browser tab is not connected to the active local OpenCMMC session. Nothing was changed.</p><ol><li>Return to the terminal running OpenCMMC on this computer.</li><li>Find <strong>Open this private URL on the same computer:</strong> and copy the full address, including the access code.</li><li>Open that exact address in a new tab using <strong>http://127.0.0.1</strong>. Do not substitute localhost, omit the code or use an old bookmark.</li><li>If the terminal no longer shows a running app, close old tabs and restart <code>./start-cmmc-ui.sh</code> from the extracted directory.</li></ol><p>Keep the terminal running while using OpenCMMC. Do not share the private URL or delete your <code>private-assessment</code> folder.</p></main></body></html>`)
+        _,_ = io.WriteString(w,`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>OpenCMMC | Reconnect local session</title><style>body{font:16px system-ui,sans-serif;max-width:680px;margin:48px auto;padding:0 18px;line-height:1.55;color:#18283b}main{border:1px solid #d6deea;padding:24px;border-radius:12px;background:#fff}code{background:#edf0f5;padding:3px 5px}` + openCMMCTheme + `</style></head><body>` + openCMMCRecoveryHeader + `<main class="recovery-page"><h1>Reconnect OpenCMMC</h1><p>This browser tab is not connected to the active local OpenCMMC session. Nothing was changed.</p><ol><li>Return to the terminal running OpenCMMC on this computer.</li><li>Find <strong>Open this private URL on the same computer:</strong> and copy the full address, including the access code.</li><li>Open that exact address in a new tab using <strong>http://127.0.0.1</strong>. Do not substitute localhost, omit the code or use an old bookmark.</li><li>If the terminal no longer shows a running app, close old tabs and restart <code>./start-cmmc-ui.sh</code> from the extracted directory.</li></ol><p>Keep the terminal running while using OpenCMMC. Do not share the private URL or delete your <code>private-assessment</code> folder.</p></main></body></html>`)
         return
     }
     // The secret access-code URL was already removed before authorization.
     // Preserve normal browser Origin on local form POSTs without ever sending
     // a Referer to external services. Bootstrap, errors, and downloads keep
     // the stricter no-referrer default.
-    if r.Method=="GET" && (r.URL.Path=="/" || r.URL.Path=="/handoff" || r.URL.Path=="/report") {
+    if r.Method=="GET" && (r.URL.Path=="/" || r.URL.Path=="/handoff" || r.URL.Path=="/report" || r.URL.Path=="/compliance" || r.URL.Path=="/universal" || r.URL.Path=="/universal/report") {
         w.Header().Set("Referrer-Policy","same-origin")
     }
     if r.Method=="POST" {
@@ -332,23 +340,27 @@ func (u *localUI) ServeHTTP(w http.ResponseWriter,r *http.Request) {
                 // A new process and an old tab may have different form tokens.
                 // Do not replay or execute the rejected POST.
                 w.WriteHeader(http.StatusConflict)
-                _,_=io.WriteString(w,`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>OpenCMMC | Refresh assessment session</title></head><body><main><h1>Refresh your assessment session</h1><p><strong>Diagnostic: FORM_TOKEN_EXPIRED</strong></p><p>This form is no longer valid. This often happens when you restart OpenCMMC and keep an older browser tab open. The rejected change was not saved.</p><p><a href="/">Reload the current workbench and retry</a></p><p>If the problem repeats, close older tabs and open the newly printed private URL from your OpenCMMC terminal. Never share the access code.</p></main></body></html>`)
+                _,_=io.WriteString(w,`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>OpenCMMC | Refresh assessment session</title><style>` + openCMMCTheme + `</style></head><body>` + openCMMCRecoveryHeader + `<main class="recovery-page"><h1>Refresh your assessment session</h1><p><strong>Diagnostic: FORM_TOKEN_EXPIRED</strong></p><p>This form is no longer valid. This often happens when you restart OpenCMMC and keep an older browser tab open. The rejected change was not saved.</p><p><a href="/">Reload the current workbench and retry</a></p><p>If the problem repeats, close older tabs and open the newly printed private URL from your OpenCMMC terminal. Never share the access code.</p></main></body></html>`)
                 return
             }
             w.WriteHeader(http.StatusForbidden)
             switch reason {
             case "ORIGIN_MISMATCH":
-                _,_=io.WriteString(w,`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>OpenCMMC | Browser origin blocked</title></head><body><main><h1>Browser origin blocked</h1><p><strong>Diagnostic: ORIGIN_MISMATCH</strong></p><p>Your browser did not provide a trusted local form origin or a browser-verified same-origin form navigation. Nothing was changed.</p><p>Open the full private URL from the currently running OpenCMMC terminal and submit its built-in form. OpenCMMC accepts known local HTTP origins and browser-confirmed same-origin navigation through ChromeOS port forwarding, but still rejects cross-site requests and requires session and form-token checks.</p><p><strong>Safe request classification:</strong> <code>`+localUIOriginDiagnostics(r,u.port)+`</code></p><p>This line contains only predefined categories. It does not reveal tokens, cookies, URLs, file paths or assessment evidence. If the form still fails, share only this classification and the running version.</p></main></body></html>`)
+                _ = localUIOriginBlockedHTML.Execute(w, localUIOriginDiagnostics(r, u.port))
             case "UNSUPPORTED_FORM_TYPE":
-                _,_=io.WriteString(w,`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>OpenCMMC | Form format blocked</title></head><body><main><h1>Unsupported browser form</h1><p><strong>Diagnostic: UNSUPPORTED_FORM_TYPE</strong></p><p>Your browser did not send one of OpenCMMC's supported form formats. The request was not saved. Open the workbench directly on the local URL and use the built-in form, without browser extensions that rewrite requests.</p><p>If this continues, report only this diagnostic code. Never share your private session URL, cookies or evidence.</p></main></body></html>`)
+                _,_=io.WriteString(w,`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>OpenCMMC | Form format blocked</title><style>` + openCMMCTheme + `</style></head><body>` + openCMMCRecoveryHeader + `<main class="recovery-page"><h1>Unsupported browser form</h1><p><strong>Diagnostic: UNSUPPORTED_FORM_TYPE</strong></p><p>Your browser did not send one of OpenCMMC's supported form formats. The request was not saved. Open the workbench directly on the local URL and use the built-in form, without browser extensions that rewrite requests.</p><p>If this continues, report only this diagnostic code. Never share your private session URL, cookies or evidence.</p></main></body></html>`)
             default:
-                _,_=io.WriteString(w,`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>OpenCMMC | Session blocked</title></head><body><main><h1>Session blocked</h1><p><strong>Diagnostic: SESSION_INVALID</strong></p><p>Close old tabs and reopen the full new private URL printed by the OpenCMMC terminal. No data was changed.</p></main></body></html>`)
+                _,_=io.WriteString(w,`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>OpenCMMC | Session blocked</title><style>` + openCMMCTheme + `</style></head><body>` + openCMMCRecoveryHeader + `<main class="recovery-page"><h1>Session blocked</h1><p><strong>Diagnostic: SESSION_INVALID</strong></p><p>Close old tabs and reopen the full new private URL printed by the OpenCMMC terminal. No data was changed.</p></main></body></html>`)
             }
             return
         }
     }
     u.mu.Lock()
     defer u.mu.Unlock()
+    if (r.Method=="GET" && (r.URL.Path=="/universal" || r.URL.Path=="/universal/report" || r.URL.Path=="/universal/catalog-template" || r.URL.Path=="/universal/graph")) || (r.Method=="POST" && (r.URL.Path=="/universal/start" || r.URL.Path=="/universal/requirement" || r.URL.Path=="/universal/evidence" || r.URL.Path=="/universal/review" || r.URL.Path=="/universal/import" || r.URL.Path=="/universal/impact" || r.URL.Path=="/universal/execution-request")) {
+        if err:=u.universalHandler(w,r);err!=nil{u.showWorkError(w,r,err)}
+        return
+    }
     var err error
     switch {
     case r.Method=="GET" && r.URL.Path=="/compliance": err=u.complianceWizard(w,r)
@@ -625,8 +637,8 @@ label{display:block;margin-top:12px;font-weight:600}form{padding:15px 0;border-t
 .item{padding:16px;border:1px solid #e2e7ee;border-radius:9px;margin:12px 0}small{color:#4d5c6e}
 .optional-services{border-color:#cfc7b8;background:#fffdfa}.service-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.service-card{padding:15px;border:1px solid #ded7cd;border-radius:10px;background:#fff}.service-card h3{margin:0;font-size:17px}.service-card p{font-size:14px;line-height:1.5}.service-card a{font-weight:650}@media(max-width:900px){.service-grid{grid-template-columns:1fr}}
 @media(max-width:740px){.grid{grid-template-columns:1fr}.sidebar{max-height:250px}}
-</style></head><body><header class="top"><div>BLOCKSIFR / OPEN SOURCE</div><h1>OpenCMMC</h1><div>Your private readiness workspace | No subscription, no cloud</div></header>
-<main><section class="panel"><h2>What do you need to comply with?</h2><p>Tell us what you do. Explore relevant standards, laws and customer expectations, then get a practical first-step plan. No account or private information needed.</p><p><a href="/compliance"><strong>Help me choose my compliance frameworks</strong></a> · <a href="/compliance?step=catalog">Browse the framework catalog</a></p><p class="muted">The broader catalog is for discovery and planning. The CMMC workbench remains the implemented assessment workflow.</p></section>{{if .Flash}}<p class="guide" role="status"><strong>{{.Flash}}</strong></p>{{end}}<div class="intro"><small>OpenCMMC build: <strong>{{.Version}}</strong></small>{{if not .HasWorkspace}}<h2>You don&#39;t have to figure out CMMC alone.</h2><p>Know what you need to do. Know what you can show. Know what still needs attention. We will help you work through one requirement at a time.</p>{{else}}<h2>Welcome back. Work at your own pace.</h2><p>Choose a requirement, record what you know and see what still needs attention.</p>{{end}}<p><strong>Keep your information safe:</strong> OpenCMMC stores evidence on this computer but does not encrypt it at rest. Use made-up information until your organization approves the software and encrypted storage for controlled data.</p><details><summary>What this tool can and cannot prove</summary><p><strong>Readiness, not certification.</strong> Reviewer decisions and matching hashes do not establish security control effectiveness. No SPRS submission, C3PAO accreditation or government endorsement. Keep CUI inside an approved boundary.</p></details></div>
+` + openCMMCTheme + `</style></head><body>` + openCMMCBrandHeader + `
+<main><section class="panel"><h2>What do you need to comply with?</h2><p>Tell us what you do. Explore relevant standards, laws and customer expectations, then get a practical first-step plan. No account or private information needed.</p><p><a href="/compliance"><strong>Help me choose my compliance frameworks</strong></a> · <a href="/compliance?step=catalog">Browse the framework catalog</a> · <a href="/universal"><strong>My universal compliance workspace</strong></a></p><p class="muted">Use the universal workspace to review your own source-linked criteria with shared evidence. Complete independently verified framework catalogs and crosswalks are not included. The CMMC-specific workbench remains separate.</p></section>{{if .Flash}}<p class="guide" role="status"><strong>{{.Flash}}</strong></p>{{end}}<div class="intro"><small>OpenCMMC build: <strong>{{.Version}}</strong></small>{{if not .HasWorkspace}}<h2>You don&#39;t have to figure out CMMC alone.</h2><p>Know what you need to do. Know what you can show. Know what still needs attention. We will help you work through one requirement at a time.</p>{{else}}<h2>Welcome back. Work at your own pace.</h2><p>Choose a requirement, record what you know and see what still needs attention.</p>{{end}}<p><strong>Keep your information safe:</strong> OpenCMMC stores evidence on this computer but does not encrypt it at rest. Use made-up information until your organization approves the software and encrypted storage for controlled data.</p><details><summary>What this tool can and cannot prove</summary><p><strong>Readiness, not certification.</strong> Reviewer decisions and matching hashes do not establish security control effectiveness. No SPRS submission, C3PAO accreditation or government endorsement. Keep CUI inside an approved boundary.</p></details></div>
 {{if not .HasWorkspace}}
 <section class="panel"><h2>Create an offline assessment</h2><p>Start with the level your contract calls for, or try a made-up practice workspace to learn how it works.</p><div class="guide"><h3>Your first step</h3><p>For practice, choose Level 1 and enter a name such as &quot;My practice workspace&quot;. Use no real company or customer data. If you already know your requirements, select the appropriate level below.</p><details><summary>Not sure which level to choose?</summary><p>Level 1 covers 15 basic safeguarding requirements. Level 2 tracks 110 requirement identifiers and needs an independently verified official assessment-objective list for objective-level review. Your actual obligation comes from your contract; this tool does not decide it for you.</p></details></div>
 <form method="post" action="/create"><input type="hidden" name="csrf" value="{{.CSRF}}">

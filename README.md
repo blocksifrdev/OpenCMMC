@@ -18,6 +18,10 @@ OpenCMMC gives you a free, private place to organize that work, one requirement 
 
 The new local compliance discovery wizard helps you choose relevant frameworks based on what your business does, not on acronyms you already know. It includes 50 catalog entries, an explainable shortlist and a printable starter plan. **This source feature is not yet in the published download.** CMMC remains the implemented assessment workbench; other entries are discovery and planning only. Confirm applicable legal obligations, editions and assessment methods independently.
 
+## Universal compliance workspace (source preview)
+
+Select any of the 50 catalog entries, record applicable criteria with their edition and reference, and attach reusable local evidence to shared control topics. Review each criterion independently and print framework-specific readiness records. A partial draft NIST CSF 2.0 category-level starter set is included; full authoritative catalogs, verified equivalence mappings and independent methodology acceptance are not included. The existing CMMC assessment and its backups remain separate. This is unreleased source until the exact published binaries are verified.
+
 ## Start wherever you are
 
 | What brings you here? | Your next step |
