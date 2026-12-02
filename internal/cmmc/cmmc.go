@@ -260,9 +260,6 @@ func Evaluate(w Workspace, root string, at time.Time, maxAgeDays int) (Report, e
 	sort.Slice(controls, func(i, j int) bool { return controls[i].ID < controls[j].ID })
 	for _, c := range controls {
 		f := Finding{ID: c.ID}
-		for _, evidence := range c.Evidence {
-			if len(evidence.Label) > 120 { return fmt.Errorf("oversized evidence label for %q", c.ID) }
-		}
 		switch c.Claim {
 		case "UNASSESSED":
 			f.Status = "UNASSESSED"
