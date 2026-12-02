@@ -12,7 +12,7 @@ OpenCMMC gives you a free, private place to organize that work, one requirement 
 
 [**Get OpenCMMC free**](#lets-get-you-started) · [**See what you can do**](#your-first-win) · [**I need help**](#were-here-to-help)
 
-> **Available today:** a free customer preview for Windows and Linux (v1.0.0-rc.11). Try it with made-up or approved non-sensitive information first. This is a readiness tool, not an official assessment or certification. [Read the release details](#for-it-and-security-professionals).
+> **Available today:** a free customer preview for Windows and Linux (v1.0.0-rc.12). Try it with made-up or approved non-sensitive information first. This is a readiness tool, not an official assessment or certification. [Read the release details](#for-it-and-security-professionals).
 
 ## Beyond CMMC: a compliance concierge in development
 
@@ -48,10 +48,10 @@ You do not need to finish every requirement today. A file is a starting point fo
 
 | Your computer | Download |
 | --- | --- |
-| Windows 11 ARM64 | [Windows ARM64 ZIP](https://github.com/blocksifrdev/OpenCMMC/releases/download/v1.0.0-rc.11/opencmmc-v1.0.0-rc.11-windows-arm64.zip) |
-| Windows x64 (Intel or AMD) | [Windows x64 ZIP](https://github.com/blocksifrdev/OpenCMMC/releases/download/v1.0.0-rc.11/opencmmc-v1.0.0-rc.11-windows-amd64.zip) |
-| Linux ARM64 | [Linux ARM64 TAR.GZ](https://github.com/blocksifrdev/OpenCMMC/releases/download/v1.0.0-rc.11/opencmmc-v1.0.0-rc.11-linux-arm64.tar.gz) |
-| Linux x64 | [Linux x64 TAR.GZ](https://github.com/blocksifrdev/OpenCMMC/releases/download/v1.0.0-rc.11/opencmmc-v1.0.0-rc.11-linux-amd64.tar.gz) |
+| Windows 11 ARM64 | [Windows ARM64 ZIP](https://github.com/blocksifrdev/OpenCMMC/releases/download/v1.0.0-rc.12/opencmmc-v1.0.0-rc.12-windows-arm64.zip) |
+| Windows x64 (Intel or AMD) | [Windows x64 ZIP](https://github.com/blocksifrdev/OpenCMMC/releases/download/v1.0.0-rc.12/opencmmc-v1.0.0-rc.12-windows-amd64.zip) |
+| Linux ARM64 | [Linux ARM64 TAR.GZ](https://github.com/blocksifrdev/OpenCMMC/releases/download/v1.0.0-rc.12/opencmmc-v1.0.0-rc.12-linux-arm64.tar.gz) |
+| Linux x64 | [Linux x64 TAR.GZ](https://github.com/blocksifrdev/OpenCMMC/releases/download/v1.0.0-rc.12/opencmmc-v1.0.0-rc.12-linux-amd64.tar.gz) |
 
 Not sure which Windows version you need? Open **Settings → System → About** and look for **System type**. An x64-based processor uses the Windows x64 download; an ARM-based processor uses the ARM64 download. On Linux, `uname -m` shows `x86_64` (x64) or `aarch64` (ARM64).
 
@@ -95,9 +95,9 @@ Your workspace and attached evidence stay on your computer by default. OpenCMMC 
 <details>
 <summary><strong>Technical capabilities, release status, and recovery information</strong></summary>
 
-**Release status (November 18, 2026):** The public `v1.0.0-rc.11` binaries predate the latest `main` hardening (Go 1.27.4, verified backup/restore, signed build attestations and four-platform backup smoke tests). Those features are **not** in rc.11 downloads. The current source and verified CI artifacts are not yet an approved v1.0 GA release. [See the production acceptance record](https://github.com/blocksifrdev/OpenCMMC/issues/24).
+**Release status (December 2, 2026):** RC.12 includes the guided CMMC workbench, evidence reuse, browser backup and signed release provenance. Universal compliance and the publisher-backed NIST CSF inventory are merged in source, not included in RC.12. Independent production acceptance remains outstanding. [Acceptance record](https://github.com/blocksifrdev/OpenCMMC/issues/24).
 
-**Public download:** [OpenCMMC v1.0.0-rc.11](https://github.com/blocksifrdev/OpenCMMC/releases/tag/v1.0.0-rc.11). The latest validated source/CI artifacts are not an approved public v1.0 GA release.
+**Public download:** [OpenCMMC v1.0.0-rc.12](https://github.com/blocksifrdev/OpenCMMC/releases/tag/v1.0.0-rc.12). The latest validated source/CI artifacts are not an approved public v1.0 GA release.
 
 ## What it does
 
