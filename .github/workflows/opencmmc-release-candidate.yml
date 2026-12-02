@@ -16,7 +16,7 @@ on:
   push:
     branches:
       - main
-      - 'release/v1.0.0-rc.11'
+      - 'release/v1.0.0-rc.12'
       - 'ga/validation/**'
   workflow_call:
     inputs:
@@ -29,11 +29,11 @@ on:
       version:
         description: 'Version v1.*; candidate version; publishing requires release branch and passing tests'
         required: true
-        default: 'v1.0.0-rc.11'
+        default: 'v1.0.0-rc.12'
 permissions:
   contents: read
 env:
-  RELEASE_VERSION: ${{ (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/ga/validation/') || startsWith(github.head_ref, 'ga/validation/')) && 'v1.0.0' || (inputs.version || github.event.inputs.version || 'v1.0.0-rc.11') }}
+  RELEASE_VERSION: ${{ (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/ga/validation/') || startsWith(github.head_ref, 'ga/validation/')) && 'v1.0.0' || (inputs.version || github.event.inputs.version || 'v1.0.0-rc.12') }}
 
 jobs:
   package:
@@ -275,7 +275,7 @@ jobs:
         run: OPENCMMC_BIN="$PWD/opencmmc-e2e" npm run test:browser
 
   publish-prerelease:
-    if: "${{ github.event_name == 'push' && github.ref == 'refs/heads/release/v1.0.0-rc.11' }}"
+    if: "${{ github.event_name == 'push' && github.ref == 'refs/heads/release/v1.0.0-rc.12' }}"
     needs: [package, smoke-windows, smoke-linux, browser-e2e]
     runs-on: ubuntu-latest
     permissions:
@@ -294,10 +294,10 @@ jobs:
           sha256sum -c SHA256SUMS
           sha256sum -c SHA256SUMS.sha256
           test -s SBOM.spdx.json
-          test -f opencmmc-v1.0.0-rc.11-windows-arm64.zip
-          test -f opencmmc-v1.0.0-rc.11-windows-amd64.zip
-          test -f opencmmc-v1.0.0-rc.11-linux-arm64.tar.gz
-          test -f opencmmc-v1.0.0-rc.11-linux-amd64.tar.gz
+          test -f opencmmc-v1.0.0-rc.12-windows-arm64.zip
+          test -f opencmmc-v1.0.0-rc.12-windows-amd64.zip
+          test -f opencmmc-v1.0.0-rc.12-linux-arm64.tar.gz
+          test -f opencmmc-v1.0.0-rc.12-linux-amd64.tar.gz
           test -s opencmmc-provenance.sigstore.json
           test -s opencmmc-sbom.sigstore.json
       - name: Create public release candidate after all native checks pass
@@ -306,17 +306,17 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$GITHUB_REF" = 'refs/heads/release/v1.0.0-rc.11'
-          if gh release view v1.0.0-rc.11 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+          test "$GITHUB_REF" = 'refs/heads/release/v1.0.0-rc.12'
+          if gh release view v1.0.0-rc.12 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo 'Release candidate already exists; refusing to replace.' >&2
             exit 1
           fi
-          gh release create v1.0.0-rc.11 \
-            dist/opencmmc-v1.0.0-rc.11-*.zip dist/opencmmc-v1.0.0-rc.11-*.tar.gz \
+          gh release create v1.0.0-rc.12 \
+            dist/opencmmc-v1.0.0-rc.12-*.zip dist/opencmmc-v1.0.0-rc.12-*.tar.gz \
             dist/SHA256SUMS dist/SHA256SUMS.sha256 dist/SBOM.spdx.json \
             dist/opencmmc-provenance.sigstore.json dist/opencmmc-sbom.sigstore.json \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
-            --title 'OpenCMMC v1.0.0-rc.11 | Chromium Browser Form Reliability' \
-            --notes-file docs/RELEASE_NOTES_v1.0.0-rc.11.md \
+            --title 'OpenCMMC v1.0.0-rc.12 | Guided Customer Workbench' \
+            --notes-file docs/RELEASE_NOTES_v1.0.0-rc.12.md \
             --prerelease --latest=false
