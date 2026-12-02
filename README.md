@@ -14,6 +14,10 @@ OpenCMMC gives you a free, private place to organize that work, one requirement 
 
 > **Available today:** a free customer preview for Windows and Linux (v1.0.0-rc.11). Try it with made-up or approved non-sensitive information first. This is a readiness tool, not an official assessment or certification. [Read the release details](#for-it-and-security-professionals).
 
+## Beyond CMMC: a compliance concierge in development
+
+The new local compliance discovery wizard helps you choose relevant frameworks based on what your business does, not on acronyms you already know. It includes 50 catalog entries, an explainable shortlist and a printable starter plan. **This source feature is not yet in the published download.** CMMC remains the implemented assessment workbench; other entries are discovery and planning only. Confirm applicable legal obligations, editions and assessment methods independently.
+
 ## Start wherever you are
 
 | What brings you here? | Your next step |
