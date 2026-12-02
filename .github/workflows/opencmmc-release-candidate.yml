@@ -12,6 +12,8 @@ on:
       - 'tests/browser_e2e.mjs'
       - 'package.json'
       - 'internal/cmmc/**'
+      - 'internal/evidencecollect/**'
+      - '.github/workflows/opencmmc-rc13.yml'
       - 'docs/DOWNLOADS.md'
   push:
     branches:
@@ -58,7 +60,7 @@ jobs:
       - name: Unit tests, race checks, and vet
         run: |
           go test ./...
-          go test -race ./internal/cmmc ./cmd/opencmmc
+          go test -race ./internal/cmmc ./internal/evidencecollect ./cmd/opencmmc
           go vet ./...
           python3 -m unittest discover -s scripts -p 'test_*.py' -v
       - name: Fail closed on reachable Go security advisories
@@ -202,6 +204,19 @@ jobs:
           # GitHub's pwsh wrapper exits using LASTEXITCODE at script end,
           # including this intentionally nonzero negative-path check.
           $global:LASTEXITCODE = 0
+
+          # Exercise the universal workspace commands from the shipped binary.
+          New-Item -ItemType Directory -Path universal-source/universal-compliance/evidence -Force | Out-Null
+          Set-Content -Path universal-source/universal-compliance/workspace.json -Value '{"schema":"opencmmc.universal.v1","frameworks":["pci"],"requirements":[],"evidence":[]}' -Encoding ascii
+          & .\opencmmc.exe cmmc universal-observe --data-dir universal-source --fail-on-attention
+          if ($LASTEXITCODE -ne 0) { throw "Universal observation failed" }
+          & .\opencmmc.exe cmmc universal-backup --data-dir universal-source --archive universal.zip
+          if ($LASTEXITCODE -ne 0) { throw "Universal backup failed" }
+          & .\opencmmc.exe cmmc universal-verify-backup --archive universal.zip
+          if ($LASTEXITCODE -ne 0) { throw "Universal verify failed" }
+          & .\opencmmc.exe cmmc universal-restore-backup --archive universal.zip --out-dir universal-restored
+          if ($LASTEXITCODE -ne 0) { throw "Universal restore failed" }
+          if ((Get-FileHash universal-source/universal-compliance/workspace.json).Hash -ne (Get-FileHash universal-restored/universal-compliance/workspace.json).Hash) { throw "Universal restore changed bytes" }
           Pop-Location
   smoke-linux:
     needs: package
@@ -254,6 +269,14 @@ jobs:
           ./opencmmc cmmc verify-backup --archive level2.zip
           ./opencmmc cmmc restore-backup --archive level2.zip --out-dir level2-restored
           cmp level2-source/objectives.json level2-restored/objectives.json
+
+          mkdir -p universal-source/universal-compliance/evidence
+          printf '%s\n' '{"schema":"opencmmc.universal.v1","frameworks":["pci"],"requirements":[],"evidence":[]}' > universal-source/universal-compliance/workspace.json
+          ./opencmmc cmmc universal-observe --data-dir universal-source --fail-on-attention
+          ./opencmmc cmmc universal-backup --data-dir universal-source --archive universal.zip
+          ./opencmmc cmmc universal-verify-backup --archive universal.zip
+          ./opencmmc cmmc universal-restore-backup --archive universal.zip --out-dir universal-restored
+          cmp universal-source/universal-compliance/workspace.json universal-restored/universal-compliance/workspace.json
 
   browser-e2e:
     name: Real Chromium offline workbench acceptance

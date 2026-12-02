@@ -30,6 +30,16 @@ independently verified NIST procedures, export local readiness reports, and
 perform local evidence backup/verification/restoration. Backup ZIP archives
 are **not encrypted**; store them only on approved encrypted media.
 
+## Universal readiness preview
+
+The Universal workspace offers 50-framework discovery, a pinned NIST CSF
+inventory, user-reviewed topic associations, shared local evidence, separate
+backup and restore, evidence health and imported provider drift checks.
+Provider collection is optional and requires authorized read-only access.
+No independently validated crosswalks or live corrective execution are implied.
+Use approved encrypted storage. See the repository's UNIVERSAL_RECOVERY.md,
+PROVIDER_EVIDENCE.md and PROVIDER_DRIFT.md documentation.
+
 ## Release authenticity
 
 A published SHA256SUMS file detects changed bytes but cannot authenticate

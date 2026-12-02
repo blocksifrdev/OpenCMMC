@@ -3,7 +3,7 @@ name: OpenCMMC CodeQL security analysis
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, 'release/v1.0.0-rc.13']
   schedule:
     - cron: '23 12 * * 1'
   workflow_dispatch:
