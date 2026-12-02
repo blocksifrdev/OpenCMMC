@@ -142,6 +142,28 @@ func (u *localUI) restoreUniversalUpload(r *http.Request)error{
     files,err:=universalLoadArchive(z,universalBrowserBackupLimit);if err!=nil{return err}
     return universalRestoreFiles(u,files)
 }
+// Compare directory identities rather than path spelling: Windows can
+// canonicalize case, short names and junction-backed temporary directories.
+// Resolve parents and reject a destination anywhere inside the live root.
+func universalBackupPaths(source,destination string)(string,string,error){
+    abs,err:=filepath.Abs(source);if err!=nil{return "","",err}
+    st,err:=os.Lstat(abs);if err!=nil{return "","",err}
+    if !st.IsDir()||st.Mode()&os.ModeSymlink!=0{return "","",errors.New("unsafe source directory")}
+    realRoot,err:=filepath.EvalSymlinks(abs);if err!=nil{return "","",err}
+    realRoot,err=filepath.Abs(realRoot);if err!=nil{return "","",err}
+    resolved,err:=os.Stat(realRoot);if err!=nil{return "","",err}
+    if !os.SameFile(st,resolved){return "","",errors.New("source changed during resolution")}
+    target,err:=filepath.Abs(destination);if err!=nil{return "","",err}
+    parent,err:=filepath.EvalSymlinks(filepath.Dir(target));if err!=nil{return "","",err}
+    parent,err=filepath.Abs(parent);if err!=nil{return "","",err}
+    for dir:=parent;;{
+        info,e:=os.Stat(dir);if e!=nil{return "","",e}
+        if os.SameFile(resolved,info){return "","",errors.New("archive must be outside live workspace")}
+        next:=filepath.Dir(dir);if next==dir{break};dir=next
+    }
+    return realRoot,filepath.Join(parent,filepath.Base(target)),nil
+}
+
 func universalBackupCommand(args []string,out io.Writer)error{
     fs:=flag.NewFlagSet(args[0],flag.ContinueOnError);fs.SetOutput(io.Discard)
     data:=fs.String("data-dir","","local assessment parent directory; stop UI first")
@@ -153,13 +175,8 @@ func universalBackupCommand(args []string,out io.Writer)error{
     case "universal-backup":
         if *data==""||*dest!=""{return errors.New("--data-dir and --archive required")}
         abs,err:=filepath.Abs(*data);if err!=nil{return err}
-        realRoot,err:=filepath.EvalSymlinks(abs);if err!=nil{return err}
-        if realRoot!=abs{return errors.New("source must not use symlink aliases")}
-        target,err:=filepath.Abs(*archive);if err!=nil{return err}
-        parent,err:=filepath.EvalSymlinks(filepath.Dir(target));if err!=nil{return err}
-        target=filepath.Join(parent,filepath.Base(target))
-        if target==abs||strings.HasPrefix(target,abs+string(filepath.Separator)){return errors.New("archive must be outside live workspace")}
-        files,err:=universalCollect(&localUI{root:abs},universalBackupLimit-universalManifestLimit);if err!=nil{return err}
+        realRoot,target,err:=universalBackupPaths(abs,*archive);if err!=nil{return err}
+        files,err:=universalCollect(&localUI{root:realRoot},universalBackupLimit-universalManifestLimit);if err!=nil{return err}
         f,err:=os.OpenFile(target,os.O_CREATE|os.O_EXCL|os.O_WRONLY,0600);if err!=nil{return err}
         keep:=false;defer func(){if !keep{_ = os.Remove(target)}}()
         err=snapshotWriteArchiveSchema(f,files,universalBackupSchema)

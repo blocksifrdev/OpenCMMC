@@ -107,3 +107,15 @@ func TestUniversalBrowserBackupAndRestore(t *testing.T){
     if !reflect.DeepEqual(a,b){t.Fatal("browser restore changed bytes")}
     if r:=restore(dest,"yes",dest.secret);r.Code==http.StatusSeeOther{t.Fatal("overwrite permitted")}
 }
+
+func TestUniversalBackupDestinationBoundary(t *testing.T){
+    u:=testUI(t)
+    inside:=filepath.Join(u.root,"evidence","backup.zip")
+    if _,_,err:=universalBackupPaths(u.root,inside);err==nil{t.Fatal("nested live destination accepted")}
+    outside:=filepath.Join(t.TempDir(),"backup.zip")
+    if _,_,err:=universalBackupPaths(u.root,outside);err!=nil{t.Fatal(err)}
+    alias:=filepath.Join(t.TempDir(),"alias")
+    if err:=os.Symlink(filepath.Join(u.root,"evidence"),alias);err==nil{
+        if _,_,err=universalBackupPaths(u.root,filepath.Join(alias,"backup.zip"));err==nil{t.Fatal("aliased live destination accepted")}
+    }
+}
