@@ -240,15 +240,11 @@ jobs:
             exit 1
           fi
 
-          echo "| Analysis authorization | PASS |" \
-            >> "$GITHUB_STEP_SUMMARY"
-
-          echo "" >> "$GITHUB_STEP_SUMMARY"
-
-          echo "Successful analysis does not establish the absence of vulnerabilities." \
-            >> "$GITHUB_STEP_SUMMARY"
-
-          echo "Repository code-scanning rules must separately enforce vulnerability thresholds." \
-            >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "| Analysis authorization | PASS |"
+            echo ""
+            echo "Successful analysis does not establish the absence of vulnerabilities."
+            echo "Repository code-scanning rules must separately enforce vulnerability thresholds."
+          } >> "$GITHUB_STEP_SUMMARY"
 
           echo "All mandatory CodeQL analysis jobs completed successfully."
