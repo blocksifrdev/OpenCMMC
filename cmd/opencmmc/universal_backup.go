@@ -63,20 +63,29 @@ func universalCollect(u *localUI,limit int64)(map[string][]byte,error){
     if _,err=universalBackupValidate(files);err!=nil{return nil,err}
     return files,nil
 }
+func universalSafeArchiveName(name string)(string,bool){
+    if name==""{return "",false}
+    rel:=filepath.Clean(filepath.FromSlash(name))
+    if rel=="."||rel==".."{return "",false}
+    if filepath.IsAbs(rel){return "",false}
+    if strings.HasPrefix(rel,".."+string(filepath.Separator)){return "",false}
+    return rel,true
+}
 func universalLoadArchive(reader *zip.Reader,limit int64)(map[string][]byte,error){
     if len(reader.File)>universalMaxEvidence+2{return nil,errors.New("too many archive members")}
     files:=map[string][]byte{}
     total:=int64(0)
     for _,z:=range reader.File{
-        max:=universalBackupMemberLimit(z.Name)
+        safeName,ok:=universalSafeArchiveName(z.Name);if !ok{return nil,errors.New("unsafe universal backup member path")}
+        max:=universalBackupMemberLimit(safeName)
         if max==0||!z.Mode().IsRegular()||z.UncompressedSize64>uint64(max){return nil,errors.New("unsafe or oversized universal backup member")}
-        if _,ok:=files[z.Name];ok{return nil,errors.New("duplicate archive member")}
+        if _,ok:=files[safeName];ok{return nil,errors.New("duplicate archive member")}
         if z.UncompressedSize64>uint64(limit-total){return nil,errors.New("archive exceeds recovery limit")}
         rc,err:=z.Open();if err!=nil{return nil,err}
         b,readErr:=io.ReadAll(io.LimitReader(rc,max+1));closeErr:=rc.Close()
         if readErr!=nil{return nil,readErr};if closeErr!=nil{return nil,closeErr}
         if int64(len(b))>max||uint64(len(b))!=z.UncompressedSize64{return nil,errors.New("archive member size mismatch")}
-        total+=int64(len(b));files[z.Name]=b
+        total+=int64(len(b));files[safeName]=b
     }
     raw,ok:=files["MANIFEST.json"];if !ok{return nil,errors.New("missing universal backup manifest")}
     delete(files,"MANIFEST.json")
@@ -113,8 +122,9 @@ func universalRestoreFiles(u *localUI,files map[string][]byte)error{
     defer func(){if !keep{_ = os.RemoveAll(root)}}()
     if err=os.Mkdir(filepath.Join(root,"evidence"),0700);err!=nil{return err}
     for name,b:=range files{
-        if universalBackupMemberLimit(name)==0||name=="MANIFEST.json"{return errors.New("invalid restore member")}
-        f,err:=os.OpenFile(filepath.Join(root,filepath.FromSlash(name)),os.O_WRONLY|os.O_CREATE|os.O_EXCL,0600);if err!=nil{return err}
+        safeName,ok:=universalSafeArchiveName(name);if !ok{return errors.New("invalid restore member path")}
+        if universalBackupMemberLimit(safeName)==0||safeName=="MANIFEST.json"{return errors.New("invalid restore member")}
+        f,err:=os.OpenFile(filepath.Join(root,safeName),os.O_WRONLY|os.O_CREATE|os.O_EXCL,0600);if err!=nil{return err}
         _,writeErr:=f.Write(b);if writeErr==nil{writeErr=f.Sync()}
         closeErr:=f.Close();if writeErr!=nil{return writeErr};if closeErr!=nil{return closeErr}
     }
