@@ -13,12 +13,12 @@ on:
       - 'package.json'
       - 'internal/cmmc/**'
       - 'internal/evidencecollect/**'
-      - '.github/workflows/opencmmc-rc13.yml'
       - 'docs/DOWNLOADS.md'
   push:
     branches:
       - main
       - 'release/v1.0.0-rc.12'
+      - 'release/v1.0.0-rc.13'
       - 'ga/validation/**'
   workflow_call:
     inputs:
@@ -35,7 +35,7 @@ on:
 permissions:
   contents: read
 env:
-  RELEASE_VERSION: ${{ (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/ga/validation/') || startsWith(github.head_ref, 'ga/validation/')) && 'v1.0.0' || (inputs.version || github.event.inputs.version || 'v1.0.0-rc.12') }}
+  RELEASE_VERSION: ${{ (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/ga/validation/') || startsWith(github.head_ref, 'ga/validation/')) && 'v1.0.0' || (github.ref == 'refs/heads/release/v1.0.0-rc.13' && 'v1.0.0-rc.13' || inputs.version || github.event.inputs.version || 'v1.0.0-rc.12') }}
 
 jobs:
   package:
@@ -343,3 +343,63 @@ jobs:
             --title 'OpenCMMC v1.0.0-rc.12 | Guided Customer Workbench' \
             --notes-file docs/RELEASE_NOTES_v1.0.0-rc.12.md \
             --prerelease --latest=false
+
+  publish-rc13:
+    if: "${{ github.event_name == 'push' && github.ref == 'refs/heads/release/v1.0.0-rc.13' }}"
+    needs: [package, smoke-windows, smoke-linux, browser-e2e]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: write
+      actions: read
+      security-events: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: opencmmc-candidate
+          path: dist
+      - name: Require successful exact-source CI and CodeQL
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # Branch push triggers CI and CodeQL independently; dispatch alone
+          # does not grant a release exception. Fail closed on timeout or error.
+          for attempt in $(seq 1 30); do
+            runs="$(gh api --paginate "/repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA&event=push&per_page=100" | jq -s '[.[].workflow_runs[]]')"
+            if jq -e --arg sha "$GITHUB_SHA" '
+              . as $runs | ["ci","OpenCMMC CodeQL security analysis"] |
+              all(. as $name | $runs | any(.name == $name and .head_sha == $sha and .status == "completed" and .conclusion == "success"))
+              ' <<< "$runs" >/dev/null; then
+              break
+            fi
+            test "$attempt" -lt 30 || { echo "Exact-source CI/CodeQL not successful"; exit 1; }
+            sleep 30
+          done
+          alerts="$(gh api --paginate "/repos/$GITHUB_REPOSITORY/code-scanning/alerts?state=open&ref=refs/heads/release/v1.0.0-rc.13&per_page=100" | jq -s '[.[][] | select(.rule.security_severity_level == "high" or .rule.security_severity_level == "critical" or .rule.severity == "error")] | length')"
+          test "$alerts" -eq 0
+      - name: Verify and publish immutable prerelease assets
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = "refs/heads/release/v1.0.0-rc.13"
+          (cd dist && sha256sum -c SHA256SUMS && sha256sum -c SHA256SUMS.sha256)
+          python3 scripts/verify_distribution.py --artifacts dist --version v1.0.0-rc.13
+          for archive in dist/opencmmc-*.zip dist/opencmmc-*.tar.gz; do
+            gh attestation verify "$archive" --repo "$GITHUB_REPOSITORY" --bundle dist/opencmmc-provenance.sigstore.json --predicate-type https://slsa.dev/provenance/v1 --format json >/dev/null
+            gh attestation verify "$archive" --repo "$GITHUB_REPOSITORY" --bundle dist/opencmmc-sbom.sigstore.json --predicate-type https://spdx.dev/Document/v2.3 --format json >/dev/null
+          done
+          if gh release view v1.0.0-rc.13 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release exists; refusing replacement"; exit 1
+          fi
+          gh release create v1.0.0-rc.13 \
+            dist/opencmmc-v1.0.0-rc.13-*.zip dist/opencmmc-v1.0.0-rc.13-*.tar.gz \
+            dist/SHA256SUMS dist/SHA256SUMS.sha256 dist/SBOM.spdx.json \
+            dist/opencmmc-provenance.sigstore.json dist/opencmmc-sbom.sigstore.json \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title 'OpenCMMC v1.0.0-rc.13 | Universal Compliance Preview' \
+            --notes-file docs/RELEASE_NOTES_v1.0.0-rc.13.md --prerelease --latest=false
