@@ -30,7 +30,7 @@ func TestComplianceConciergePlan(t *testing.T) {
     if plan.Step!="plan" || len(plan.Cards)!=3 || len(plan.Tasks)!=3 || !plan.HasCMMC{t.Fatalf("bad plan: %+v",plan)}
     var out bytes.Buffer
     if err:=complianceHTML.Execute(&out,plan);err!=nil{t.Fatal(err)}
-    for _,s:=range []string{"Your next steps are ready","HIPAA","PCI DSS","Open my CMMC workbench","not validated cross-framework control mappings","Discovery only"}{if !strings.Contains(out.String(),s){t.Fatalf("missing %s",s)}}
+    for _,s:=range []string{"Your starting plan","HIPAA","PCI DSS","Open my CMMC workbench","need independent review","Discovery and local review records"}{if !strings.Contains(out.String(),s){t.Fatalf("missing %s",s)}}
     bad:=buildCompliancePage("plan",[]string{"payments"},[]string{"cmmc"})
     if bad.Step!="choose" || !bad.Invalid{t.Fatal("out-of-scope selection accepted")}
     if p:=buildCompliancePage("choose",[]string{"unknown"},nil);p.Step!="start" || !p.Invalid{t.Fatal("unknown goal accepted")}

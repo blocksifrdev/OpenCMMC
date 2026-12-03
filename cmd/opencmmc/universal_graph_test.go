@@ -49,5 +49,5 @@ func TestUniversalGraphDraftBoundary(t *testing.T){
     if !bytes.Equal(before,after){t.Fatal("draft changed workspace")}
     page:=httptest.NewRecorder()
     if err=u.universalHandler(page,httptest.NewRequest(http.MethodGet,"/universal?framework=pci",nil));err!=nil{t.Fatal(err)}
-    if !strings.Contains(page.Body.String(),"Your best next moves")||!strings.Contains(page.Body.String(),"Download optional implementation request"){t.Fatal("missing graph UI")}
+    if !strings.Contains(page.Body.String(),"Consolidated action plan")||!strings.Contains(page.Body.String(),"Download optional implementation request"){t.Fatal("missing graph UI")}
 }

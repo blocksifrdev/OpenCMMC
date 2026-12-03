@@ -1,6 +1,7 @@
 # OpenCMMC @OPENCMMC_VERSION@
 
-An offline-first CMMC readiness and evidence workbench, created by BlockSiFr.
+The Universal Compliance Concierge from BlockSiFr. Discover obligations,
+plan improvements and review readiness on your computer.
 This is the **exact packaged build version**; check `opencmmc version` after
 extracting the archive. Free and open source under the bundled LICENSE.
 

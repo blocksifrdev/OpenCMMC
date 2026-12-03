@@ -14,6 +14,7 @@ on:
       - 'internal/cmmc/**'
       - 'internal/evidencecollect/**'
       - '.github/workflows/opencmmc-rc13.yml'
+      - '.github/workflows/opencmmc-rc14.yml'
       - 'docs/DOWNLOADS.md'
   push:
     branches:

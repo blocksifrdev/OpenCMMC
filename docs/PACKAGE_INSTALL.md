@@ -34,7 +34,14 @@ LINUX (x64 OR ARM64, INCLUDING SUPPORTED CHROMEBOOK LINUX)
    approved Linux-native Firefox method before changing any security
    configuration. Never disable Origin validation, CSRF or host checks.
 
-WORKBENCH
+WORKSPACE
+- The launcher opens the Universal Compliance Concierge. Choose Guide me
+  for discovery or Open workspace to work directly with your obligations.
+- Add frameworks, policies or contracts. Record separate reviews and link
+  relevant evidence from the shared library. Export individual findings or
+  a consolidated readiness report for internal review.
+
+CMMC WORKBENCH
 - Create a scoped Level 1 or Level 2 readiness assessment, record human
   reviewer decisions and locally approved evidence, and export JSON.
 - Level 2 begins with 110 requirement identifiers. Import verified NIST
@@ -42,7 +49,10 @@ WORKBENCH
 - Missing objectives, contradictory facts and unsupported evidence remain
   unresolved. A linked file or matching digest is not technical proof.
 
-BACKUP AND RECOVERY (STOP THE WORKBENCH BEFORE MAKING A BACKUP)
+BACKUP AND RECOVERY
+- In the Universal workspace, use Keep your work safe for a verified
+  browser backup. Restore into an empty workspace.
+- For the CMMC CLI commands below, stop the workbench first.
 - Use a separate approved encrypted destination, never the live workspace.
 - The ZIP created by this command is plaintext and not encrypted; protect it.
       ./opencmmc cmmc backup --data-dir ./private-assessment --archive /approved/encrypted-backups/assessment.zip

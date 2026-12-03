@@ -6,7 +6,7 @@ The canonical Go module is `github.com/blocksifrdev/OpenCMMC`, the executable so
 
 ## Current status
 
-The **next OpenCMMC release candidate** is [`v1.0.0-rc.11`](https://github.com/blocksifrdev/OpenCMMC/releases/tag/v1.0.0-rc.11), subject to successful native smoke tests across four architectures and publication. Previously published archives remain accessible as historical records. The workflow requires a real Chromium browser acceptance run in addition to all four native architecture smoke tests. The `opencmmc-release-candidate.yml` workflow can publish a prerelease only from the dedicated `release/v1.0.0-rc.11` branch after all test jobs pass. Neither candidate publication nor green CI establishes feature-complete `v1.0.0` GA.
+[RC.13](https://github.com/blocksifrdev/OpenCMMC/releases/tag/v1.0.0-rc.13) is the published preview. RC.14 is the next candidate. Use the candidate build workflow with the exact version to run Chromium, native smoke checks on all four targets, and provenance generation. Review exact-source CI and CodeQL before any release publication. Release approval and independent methodology acceptance are separate gates.
 
 ## Validate fresh source
 
@@ -19,7 +19,7 @@ go vet ./...
 python3 -m unittest discover -s scripts -p 'test_*.py' -v
 go build -trimpath -o opencmmc ./cmd/opencmmc
 ./opencmmc version
-python3 scripts/package_release.py --version v1.0.0-rc.11 --out dist
+python3 scripts/package_release.py --version v1.0.0-rc.14 --out dist
 (cd dist && sha256sum -c SHA256SUMS)
 ```
 

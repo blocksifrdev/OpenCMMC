@@ -1,15 +1,15 @@
 # Install OpenCMMC
 
-These instructions cover **[v1.0.0-rc.11](https://github.com/blocksifrdev/OpenCMMC/releases/tag/v1.0.0-rc.11)**, a public release candidate. No coding, account, subscription, or internet connection is needed **after** obtaining the package.
+These instructions cover **[v1.0.0-rc.13](https://github.com/blocksifrdev/OpenCMMC/releases/tag/v1.0.0-rc.13)**, a public release candidate. No coding, account, subscription, or internet connection is needed **after** obtaining the package.
 
 ## 1. Download and verify
 
-[Choose your Windows or Linux download](DOWNLOADS.md). Get the matching archive and the [SHA256SUMS file](https://github.com/blocksifrdev/OpenCMMC/releases/download/v1.0.0-rc.11/SHA256SUMS).
+[Choose your Windows or Linux download](DOWNLOADS.md). Get the matching archive and the [SHA256SUMS file](https://github.com/blocksifrdev/OpenCMMC/releases/download/v1.0.0-rc.13/SHA256SUMS).
 
 A SHA-256 checksum is a **file fingerprint**. Compare the fingerprint of your download with the line for that exact file in `SHA256SUMS`:
 
-- **Windows PowerShell (example for ARM64):** `Get-FileHash .\opencmmc-v1.0.0-rc.11-windows-arm64.zip -Algorithm SHA256`
-- **Linux terminal (example for x64):** `sha256sum opencmmc-v1.0.0-rc.11-linux-amd64.tar.gz`
+- **Windows PowerShell (example for ARM64):** `Get-FileHash .\opencmmc-v1.0.0-rc.13-windows-arm64.zip -Algorithm SHA256`
+- **Linux terminal (example for x64):** `sha256sum opencmmc-v1.0.0-rc.13-linux-amd64.tar.gz`
 
 Run the command in the folder containing your download. The two results must match. A checksum does **not** establish publisher identity; follow your organization's software-approval process. Windows packages are not claimed to be Authenticode-signed.
 
@@ -31,7 +31,7 @@ In your file manager, right-click the `.tar.gz` download and select **Extract He
 
 ```sh
 mkdir -p OpenCMMC
-tar -xzf opencmmc-v1.0.0-rc.11-linux-amd64.tar.gz -C OpenCMMC
+tar -xzf opencmmc-v1.0.0-rc.13-linux-amd64.tar.gz -C OpenCMMC
 cd OpenCMMC
 ./start-cmmc-ui.sh
 ```
@@ -46,10 +46,11 @@ Your browser should open automatically. If not, open the **private local URL pri
 
 ## 3. Review and export
 
-1. Create an assessment and choose **Level 1** or **Level 2**.
-2. Select a requirement, add reviewer notes and approved evidence (up to **10 MiB per file**).
-3. For Level 2 **objective-by-objective** review, import a separately verified official NIST SP 800-171A CSV. The default workspace is not a complete objective assessment.
-4. Export your **JSON readiness report** for internal review.
+1. For guided discovery, select **Choose frameworks** and describe your goals and business. To go directly to reviews, select **Universal workspace**.
+2. Add applicable criteria and record your decisions. Attach a file once and select it in each relevant review. Confirm each decision separately.
+3. Open the framework readiness report or download your findings. Keep reports and backups in approved encrypted storage.
+
+Use **CMMC workspace** for Level 1 or Level 2 readiness. Level 2 objective review requires a separately verified official NIST SP 800-171A CSV.
 
 **If the browser says “Reconnect OpenCMMC,” or “Open the private local URL”:** Open the full private URL printed by the current terminal session. It starts with `http://127.0.0.1:8765/?access=` and contains a unique access code. The browser will establish a local session and remove the code from the address bar. Do not use a bookmark, switch to localhost, or share the code. If the terminal stopped, restart `./start-cmmc-ui.sh` from the extracted folder and use its newly printed URL. Do not delete the `private-assessment` directory.
 
