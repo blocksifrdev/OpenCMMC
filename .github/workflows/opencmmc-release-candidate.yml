@@ -35,7 +35,7 @@ on:
 permissions:
   contents: read
 env:
-  RELEASE_VERSION: ${{ (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/ga/validation/') || startsWith(github.head_ref, 'ga/validation/')) && 'v1.0.0' || (github.ref == 'refs/heads/release/v1.0.0-rc.13' && 'v1.0.0-rc.13' || inputs.version || github.event.inputs.version || 'v1.0.0-rc.12') }}
+  RELEASE_VERSION: ${{ (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/ga/validation/') || startsWith(github.head_ref, 'ga/validation/')) && 'v1.0.0' || ((github.ref == 'refs/heads/release/v1.0.0-rc.13' || github.base_ref == 'release/v1.0.0-rc.13') && 'v1.0.0-rc.13' || inputs.version || github.event.inputs.version || 'v1.0.0-rc.12') }}
 
 jobs:
   package:
@@ -355,10 +355,14 @@ jobs:
       security-events: read
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - id: download-candidate
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: opencmmc-candidate
           path: dist
+      - name: Report unavailable candidate artifacts
+        if: ${{ failure() && steps.download-candidate.outcome == 'failure' }}
+        run: echo "::error::ARTIFACT_INTEGRITY_FAILED: candidate artifacts could not be downloaded"
       - name: Require successful exact-source CI and CodeQL
         shell: bash
         env:
@@ -367,19 +371,41 @@ jobs:
           set -euo pipefail
           # Branch push triggers CI and CodeQL independently; dispatch alone
           # does not grant a release exception. Fail closed on timeout or error.
+          qualified() {
+            jq -e --arg name "$1" --arg sha "$GITHUB_SHA" --arg branch "${GITHUB_REF#refs/heads/}" '
+              any(.name == $name and .head_sha == $sha and .head_branch == $branch and
+                  .status == "completed" and .conclusion == "success")
+              ' <<< "$runs" >/dev/null
+          }
           for attempt in $(seq 1 30); do
-            runs="$(gh api --paginate "/repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA&event=push&per_page=100" | jq -s '[.[].workflow_runs[]]')"
-            if jq -e --arg sha "$GITHUB_SHA" '
-              . as $runs | ["ci","OpenCMMC CodeQL security analysis"] |
-              all(. as $name | $runs | any(.name == $name and .head_sha == $sha and .status == "completed" and .conclusion == "success"))
-              ' <<< "$runs" >/dev/null; then
+            if ! runs="$(gh api --paginate "/repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA&event=push&per_page=100" |
+                jq -es 'if length > 0 and all(.[]; (.workflow_runs | type) == "array") then
+                  [.[].workflow_runs[]] else error("invalid Actions response") end')"; then
+              echo "::error::CI_NOT_QUALIFIED: unable to verify exact-source CI runs"
+              echo "::error::CODEQL_NOT_QUALIFIED: unable to verify exact-source CodeQL runs"
+              exit 1
+            fi
+            if qualified "ci" && qualified "OpenCMMC CodeQL security analysis"; then
               break
             fi
-            test "$attempt" -lt 30 || { echo "Exact-source CI/CodeQL not successful"; exit 1; }
+            if [[ "$attempt" -eq 30 ]]; then
+              qualified "ci" || echo "::error::CI_NOT_QUALIFIED: no successful push run for $GITHUB_SHA"
+              qualified "OpenCMMC CodeQL security analysis" || echo "::error::CODEQL_NOT_QUALIFIED: no successful push run for $GITHUB_SHA"
+              exit 1
+            fi
             sleep 30
           done
-          alerts="$(gh api --paginate "/repos/$GITHUB_REPOSITORY/code-scanning/alerts?state=open&ref=refs/heads/release/v1.0.0-rc.13&per_page=100" | jq -s '[.[][] | select(.rule.security_severity_level == "high" or .rule.security_severity_level == "critical" or .rule.severity == "error")] | length')"
-          test "$alerts" -eq 0
+          if ! alerts="$(gh api --paginate "/repos/$GITHUB_REPOSITORY/code-scanning/alerts?state=open&ref=refs/heads/release/v1.0.0-rc.13&per_page=100" |
+              jq -es 'if length > 0 and all(.[]; type == "array" and all(.[]; (.rule | type) == "object")) then
+                [.[][] | select(.rule.security_severity_level == "high" or .rule.security_severity_level == "critical" or .rule.severity == "error")] | length
+                else error("invalid security alert response") end')"; then
+            echo "::error::SECURITY_API_UNAVAILABLE: could not verify open RC.13 code scanning alerts"
+            exit 1
+          fi
+          if [[ "$alerts" -ne 0 ]]; then
+            echo "::error::SECURITY_ALERTS_OPEN: $alerts blocking RC.13 code scanning alert(s)"
+            exit 1
+          fi
       - name: Verify and publish immutable prerelease assets
         shell: bash
         env:
@@ -387,15 +413,18 @@ jobs:
         run: |
           set -euo pipefail
           test "$GITHUB_REF" = "refs/heads/release/v1.0.0-rc.13"
+          trap 'echo "::error::ARTIFACT_INTEGRITY_FAILED: RC.13 package or attestation verification failed"' ERR
           (cd dist && sha256sum -c SHA256SUMS && sha256sum -c SHA256SUMS.sha256)
           python3 scripts/verify_distribution.py --artifacts dist --version v1.0.0-rc.13
           for archive in dist/opencmmc-*.zip dist/opencmmc-*.tar.gz; do
             gh attestation verify "$archive" --repo "$GITHUB_REPOSITORY" --bundle dist/opencmmc-provenance.sigstore.json --predicate-type https://slsa.dev/provenance/v1 --format json >/dev/null
             gh attestation verify "$archive" --repo "$GITHUB_REPOSITORY" --bundle dist/opencmmc-sbom.sigstore.json --predicate-type https://spdx.dev/Document/v2.3 --format json >/dev/null
           done
+          trap - ERR
           if gh release view v1.0.0-rc.13 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "Release exists; refusing replacement"; exit 1
           fi
+          echo "RELEASE_AUTHORIZED: exact-source qualification, security and artifact gates passed for $GITHUB_SHA"
           gh release create v1.0.0-rc.13 \
             dist/opencmmc-v1.0.0-rc.13-*.zip dist/opencmmc-v1.0.0-rc.13-*.tar.gz \
             dist/SHA256SUMS dist/SHA256SUMS.sha256 dist/SBOM.spdx.json \
