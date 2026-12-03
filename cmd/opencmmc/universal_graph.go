@@ -17,6 +17,7 @@ type universalGraphItem struct {
 type universalGraphTopic struct {
     ID, Title, Action, Impact, Priority, NextAction string
     Frameworks []string
+    Learning universalLearningPath `json:"-"`
     Items []universalGraphItem
     RecordedGaps, IntegrityIssues, EvidenceNeeded, ScopeReview, NotReviewed, TopicReviewNeeded, ProviderReviewNeeded int
     Supporting, MatchingFiles, Pending int
@@ -59,7 +60,7 @@ func buildUniversalGraph(ws universalWorkspace,status map[string]string)universa
         if len(frameworksByEvidence[e.ID])>1{g.CrossFrameworkFiles++}
     }
     for _,control:=range sharedControls{
-        t:=universalGraphTopic{ID:control.ID,Title:control.Title,Action:control.Action,Impact:ws.Impact[control.ID]}
+        t:=universalGraphTopic{ID:control.ID,Title:control.Title,Action:control.Action,Impact:ws.Impact[control.ID],Learning:learningForTopic(control.ID)}
         if t.Impact==""{t.Impact="NOT_RATED"}
         seen:=map[string]bool{}
         for _,r:=range byTopic[control.ID]{

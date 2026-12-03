@@ -311,7 +311,9 @@ func (u *localUI) ServeHTTP(w http.ResponseWriter,r *http.Request) {
         // Lax permits the safe top-level GET bootstrap while session + exact
         // Origin + CSRF requirements continue to guard all state-changing POSTs.
         http.SetCookie(w,&http.Cookie{Name:u.sessionCookieName(),Value:u.secret,Path:"/",HttpOnly:true,SameSite:http.SameSiteLaxMode})
-        http.Redirect(w,r,"/",http.StatusSeeOther);return
+        destination:="/"
+        if r.URL.Query().Get("view")=="concierge"{destination="/compliance"}
+        http.Redirect(w,r,destination,http.StatusSeeOther);return
     }
     if !u.authorized(r){
         // Do not reveal an access token, lower origin checks, or silently allow
@@ -600,6 +602,7 @@ func cmmcUICommand(args []string,out io.Writer) error {
     fs.SetOutput(io.Discard)
     dir:=fs.String("data-dir","./opencmmc-workspace","private local assessment directory")
     port:=fs.Int("port",8765,"127.0.0.1-only port (1024..65535)")
+    concierge:=fs.Bool("concierge",false,"open the Universal Compliance Concierge first")
     autoOpen:=fs.Bool("open-browser",false,"open the private loopback URL in the default browser")
     if err:=fs.Parse(args);err!=nil{return err}
     if fs.NArg()!=0{return errors.New("unexpected positional arguments")}
@@ -612,6 +615,7 @@ func cmmcUICommand(args []string,out io.Writer) error {
     server:=&http.Server{Handler:handler,ReadHeaderTimeout:5*time.Second,ReadTimeout:45*time.Second,WriteTimeout:60*time.Second,IdleTimeout:40*time.Second,MaxHeaderBytes:8192}
     fmt.Fprintln(out,"OpenCMMC",releaseVersion,"LOCAL ONLY | no cloud, telemetry, certification or government submission.")
     privateURL:=fmt.Sprintf("http://127.0.0.1:%d/?access=%s",*port,token)
+    if *concierge{privateURL+="&view=concierge"}
     fmt.Fprintln(out,"Open this private URL on the same computer:",privateURL)
     fmt.Fprintln(out,"Keep the URL private. Press Ctrl+C to stop. Evidence remains in",root)
     if *autoOpen {

@@ -1,35 +1,15 @@
 # OpenCMMC
 
-## You don't have to figure out CMMC alone.
+## Universal Compliance Concierge
 
-**Know what you need to do. Know what you can show. Know what still needs attention.**
+Find what applies to your business, make a plan, and review readiness in a free, local workspace.
 
-If you work with the U.S. Department of Defense, you may need to show that your company protects information properly. CMMC stands for Cybersecurity Maturity Model Certification.
+[Get OpenCMMC RC.13](#lets-get-you-started) · [Installation guide](docs/INSTALL_V1.md) · [Capabilities and limits](#for-it-and-security-professionals)
 
-OpenCMMC gives you a free, private place to organize that work, one requirement at a time.
+- **Guide me.** Open **Choose frameworks** to explore the 50-entry catalog based on your work and goals.
+- **Open workspace.** Go to **Universal workspace** to record criteria, reuse evidence, and review each obligation separately.
 
-**No account. No subscription. No cloud upload required.**
-
-[**Get OpenCMMC free**](#lets-get-you-started) · [**See what you can do**](#your-first-win) · [**I need help**](#were-here-to-help)
-
-> **Available today:** a free customer preview for Windows and Linux (v1.0.0-rc.12). Try it with made-up or approved non-sensitive information first. This is a readiness tool, not an official assessment or certification. [Read the release details](#for-it-and-security-professionals).
-
-## Beyond CMMC: a compliance concierge in development
-
-The new local compliance discovery wizard helps you choose relevant frameworks based on what your business does, not on acronyms you already know. It includes 50 catalog entries, an explainable shortlist and a printable starter plan. **This source feature is not yet in the published download.** CMMC remains the implemented assessment workbench; other entries are discovery and planning only. Confirm applicable legal obligations, editions and assessment methods independently.
-
-## Universal compliance workspace (source preview)
-
-Select any of the 50 catalog entries, record applicable criteria with their edition and reference, and attach reusable local evidence to shared control topics. Review each criterion independently and print framework-specific readiness records. A partial draft NIST CSF 2.0 category-level starter set is included; full authoritative catalogs, verified equivalence mappings and independent methodology acceptance are not included. The existing CMMC assessment and its backups remain separate. This is unreleased source until the exact published binaries are verified.
-
-## Start wherever you are
-
-| What brings you here? | Your next step |
-| --- | --- |
-| I'm new to CMMC. | [See the simple explanation and first exercise](#your-first-win). |
-| I know CMMC and need to organize evidence. | [Download the workbench](#lets-get-you-started). |
-| I'm an IT or security professional. | [See technical capabilities and limitations](#for-it-and-security-professionals). |
-| I'm stuck or need help installing. | [Find help without sharing private information](#were-here-to-help). |
+CMMC has a dedicated workbench for defense suppliers. The universal workspace supports reviews across multiple frameworks and uses your edition and reference to track source criteria. Applicability and assessment methodology require independent review.
 
 ## Your first win
 
@@ -48,10 +28,10 @@ You do not need to finish every requirement today. A file is a starting point fo
 
 | Your computer | Download |
 | --- | --- |
-| Windows 11 ARM64 | [Windows ARM64 ZIP](https://github.com/blocksifrdev/OpenCMMC/releases/download/v1.0.0-rc.12/opencmmc-v1.0.0-rc.12-windows-arm64.zip) |
-| Windows x64 (Intel or AMD) | [Windows x64 ZIP](https://github.com/blocksifrdev/OpenCMMC/releases/download/v1.0.0-rc.12/opencmmc-v1.0.0-rc.12-windows-amd64.zip) |
-| Linux ARM64 | [Linux ARM64 TAR.GZ](https://github.com/blocksifrdev/OpenCMMC/releases/download/v1.0.0-rc.12/opencmmc-v1.0.0-rc.12-linux-arm64.tar.gz) |
-| Linux x64 | [Linux x64 TAR.GZ](https://github.com/blocksifrdev/OpenCMMC/releases/download/v1.0.0-rc.12/opencmmc-v1.0.0-rc.12-linux-amd64.tar.gz) |
+| Windows 11 ARM64 | [Windows ARM64 ZIP](https://github.com/blocksifrdev/OpenCMMC/releases/download/v1.0.0-rc.13/opencmmc-v1.0.0-rc.13-windows-arm64.zip) |
+| Windows x64 (Intel or AMD) | [Windows x64 ZIP](https://github.com/blocksifrdev/OpenCMMC/releases/download/v1.0.0-rc.13/opencmmc-v1.0.0-rc.13-windows-amd64.zip) |
+| Linux ARM64 | [Linux ARM64 TAR.GZ](https://github.com/blocksifrdev/OpenCMMC/releases/download/v1.0.0-rc.13/opencmmc-v1.0.0-rc.13-linux-arm64.tar.gz) |
+| Linux x64 | [Linux x64 TAR.GZ](https://github.com/blocksifrdev/OpenCMMC/releases/download/v1.0.0-rc.13/opencmmc-v1.0.0-rc.13-linux-amd64.tar.gz) |
 
 Not sure which Windows version you need? Open **Settings → System → About** and look for **System type**. An x64-based processor uses the Windows x64 download; an ARM-based processor uses the ARM64 download. On Linux, `uname -m` shows `x86_64` (x64) or `aarch64` (ARM64).
 
@@ -70,9 +50,7 @@ Your browser should open. If it does not, open the **private URL shown in the te
 
 ### 3. Create your first workspace
 
-Choose the CMMC level required by your contract or start with a sample workspace for practice. Level 1 tracks 15 basic safeguarding requirements; Level 2 tracks 110 requirement identifiers. Level 2 objective-level review needs a separately verified official NIST assessment-objective CSV.
-
-Name your system, choose a requirement, record your findings, attach approved local evidence and export your JSON readiness report.
+In RC.13, choose **Choose frameworks** for guided discovery or **Universal workspace** for direct access. Select **CMMC workspace** when you need a Level 1 or Level 2 review.
 
 [Follow the browser walkthrough](docs/LOCAL_UI.md) · [Detailed installation help](docs/INSTALL_V1.md)
 
@@ -95,9 +73,9 @@ Your workspace and attached evidence stay on your computer by default. OpenCMMC 
 <details>
 <summary><strong>Technical capabilities, release status, and recovery information</strong></summary>
 
-**Release status (December 2, 2026):** RC.12 includes the guided CMMC workbench, evidence reuse, browser backup and signed release provenance. Universal compliance and the publisher-backed NIST CSF inventory are merged in source, not included in RC.12. Independent production acceptance remains outstanding. [Acceptance record](https://github.com/blocksifrdev/OpenCMMC/issues/24).
+**Release status:** RC.13 includes universal discovery and local reviews, the pinned NIST CSF 2.0 inventory, backup and recovery, and signed provenance. See the [RC.13 release notes](docs/RELEASE_NOTES_v1.0.0-rc.13.md) for qualification limits.
 
-**Public download:** [OpenCMMC v1.0.0-rc.12](https://github.com/blocksifrdev/OpenCMMC/releases/tag/v1.0.0-rc.12). The latest validated source/CI artifacts are not an approved public v1.0 GA release.
+**Public download:** [OpenCMMC v1.0.0-rc.13](https://github.com/blocksifrdev/OpenCMMC/releases/tag/v1.0.0-rc.13). The latest validated source/CI artifacts are not an approved public v1.0 GA release.
 
 ## What it does
 
@@ -107,7 +85,7 @@ Your workspace and attached evidence stay on your computer by default. OpenCMMC 
 - **Reports:** Export findings and unresolved gaps for internal review.
 - **Additional tools:** Optional command-line repository scans, experimental proof checks, and draft-only scoring. See [advanced assessment commands](docs/CMMC_ASSESSMENT_NEXT.md).
 
-**Running multiple copies?** OpenCMMC v1.0.0-rc.11 isolates browser sessions per listening port. The banner shows the running build. If a previous copy is already using port 8765, stop only that OpenCMMC process before launching the new one. Keep the local `private-assessment` directory; do not delete it.
+**Running multiple copies?** OpenCMMC v1.0.0-rc.13 isolates browser sessions per listening port. The banner shows the running build. If a previous copy is already using port 8765, stop only that OpenCMMC process before launching the new one. Keep the local `private-assessment` directory; do not delete it.
 
 **Recovering after an interruption?** If a crash happened while creating a workspace, OpenCMMC recognizes a single intact Level 1 or Level 2 workspace instead of silently overwriting it. An ambiguous or damaged workspace remains blocked. Preserve the entire local data directory and follow the [backup and recovery instructions](docs/DATA_RECOVERY.md). This is not a substitute for encrypted, tested backups.
 

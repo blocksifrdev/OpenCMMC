@@ -8,10 +8,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright";
 
-function startWorkbench(port, directory) {
+function startWorkbench(port, directory, concierge = false) {
     return new Promise((resolve, reject) => {
         const app = spawn(process.env.OPENCMMC_BIN || "./opencmmc", [
-            "cmmc", "ui", "--data-dir", directory, "--port", String(port)
+            "cmmc", "ui", "--data-dir", directory, "--port", String(port), ...(concierge ? ["--concierge"] : [])
         ], { stdio: ["ignore", "pipe", "pipe"] });
         let output = "";
         let stderr = "";
@@ -34,7 +34,7 @@ function startWorkbench(port, directory) {
         app.stdout.on("data", part => {
             if (settled) return;
             output += String(part);
-            const pattern = new RegExp("http://127\\.0\\.0\\.1:" + port + "/\\?access=[0-9a-f]{64}");
+            const pattern = new RegExp("http://127\\.0\\.0\\.1:" + port + "/\\?access=[0-9a-f]{64}" + (concierge ? "&view=concierge" : ""));
             const matched = output.match(pattern);
             if (matched) {
                 settled = true;
@@ -115,26 +115,25 @@ let browser;
 let proxy;
 try {
     const port = 18765;
-    const first = await startWorkbench(port, join(root, "level1"));
+    const first = await startWorkbench(port, join(root, "level1"), true);
     processes.push(first.app);
     browser = await chromium.launch({headless: true});
     const context = await browser.newContext({acceptDownloads: true});
     const page = await context.newPage();
     await page.goto(first.privateUrl, {waitUntil: "domcontentloaded"});
-    await page.getByRole("heading", {name: "Create an offline assessment"}).waitFor();
+    await page.getByRole("heading", {name: "Universal Compliance Concierge"}).waitFor();
     assert.ok(!page.url().includes("access="), "private access code was retained in the browser URL");
-    await page.getByRole("heading", {name: "You don\u0027t have to figure out CMMC alone."}).waitFor();
-    await page.getByRole("heading", {name: "Your first step"}).waitFor();
-    await page.getByRole("link",{name:"Help me choose my compliance frameworks"}).click();
-    await page.getByRole("heading",{name:"What would you like help with?"}).waitFor();
+    await page.getByRole("link", {name: "Open workspace"}).click();
+    await page.getByRole("heading", {name: "Choose obligations to review"}).waitFor();
+    await page.getByRole("link", {name: "Discover", exact: true}).click();
     await page.getByLabel("Work with health or patient information",{exact:true}).check();
     await page.getByLabel("Accept or process card payments",{exact:true}).check();
     await page.getByRole("button",{name:"Show me what to consider"}).click();
-    await page.getByRole("heading",{name:"Here is what may matter to you."}).waitFor();
+    await page.getByRole("heading",{name:"Review possible obligations"}).waitFor();
     await page.getByRole("button",{name:"Make my action plan"}).click();
-    await page.getByRole("heading",{name:"Your next steps are ready."}).waitFor();
-    await page.getByRole("heading",{name:"PCI DSS",exact:true}).waitFor();
-    await page.getByRole("heading",{name:"HIPAA / HITECH",exact:true}).waitFor();
+    await page.getByRole("heading",{name:"Your starting plan"}).waitFor();
+    await page.getByRole("link",{name:"PCI DSS",exact:true}).waitFor();
+    await page.getByRole("link",{name:"HIPAA / HITECH",exact:true}).waitFor();
     await page.getByRole("button",{name:"Create or update my free workspace"}).click();
     await page.getByRole("heading",{name:"Your compliance work, together."}).waitFor();
     await page.locator('.grid a[href="/universal?framework=pci"]').click();
@@ -144,6 +143,7 @@ try {
         await form.locator('input[name="edition"]').fill("Synthetic test edition");
         await form.locator('input[name="reference"]').fill("TEST-ACCESS");
         await form.locator('input[name="title"]').fill(title);
+        await form.locator('input[name="source_url"]').fill("https://example.com/criteria#access");
         await form.locator('select[name="topic"]').selectOption("access");
         await form.getByRole("button",{name:"Save requirement"}).click();
         await page.getByRole("heading",{name:title,exact:true}).waitFor();
@@ -172,7 +172,18 @@ try {
     await page.getByText(/Recorded decision: NOT_REVIEWED/).waitFor();
     await universalReview("GAP");
     await page.getByText(/1 evidence files reused across reviews/).waitFor();
-    await page.getByRole("heading",{name:"Your best next moves"}).waitFor();
+    await page.getByRole("link", {name: "Consolidated readiness report"}).click();
+    await page.getByRole("heading", {name: "Consolidated readiness"}).waitFor();
+    await page.getByRole("link", {name: "PCI DSS", exact: true}).waitFor();
+    await page.getByRole("link", {name: "HIPAA / HITECH", exact: true}).waitFor();
+    const reportDownload = page.waitForEvent("download");
+    await page.getByRole("link", {name: "Download consolidated findings"}).click();
+    const consolidated = JSON.parse(await readFile(await (await reportDownload).path(), "utf8"));
+    assert.equal(consolidated.Coverage, "UNKNOWN");
+    assert.equal(consolidated.Obligations.find(item => item.ID === "pci").Supporting, 1);
+    assert.equal(consolidated.Obligations.find(item => item.ID === "hipaa").Gaps, 1);
+    await page.goBack();
+    await page.getByRole("heading",{name:"Consolidated action plan"}).waitFor();
     const graph=page.locator("#graph");
     await graph.getByText(/1 topics span multiple selected frameworks/).waitFor();
     await graph.getByText("Address recorded gaps",{exact:true}).waitFor();
@@ -192,6 +203,15 @@ try {
     await page.getByRole("link",{name:"Read and print this framework's report"}).click();
     await page.getByRole("heading",{name:"HIPAA / HITECH",exact:true}).waitFor();
     await page.getByText("Coverage is unknown.",{exact:true}).waitFor();
+    await page.getByRole("link", {name: "Requirement source"}).waitFor();
+    await page.getByRole("link", {name: "Workspace", exact: true}).click();
+    await page.getByLabel("Organizational policies", {exact: true}).check();
+    await page.getByLabel("Contractual obligations", {exact: true}).check();
+    await page.getByRole("button", {name: "Save my framework choices"}).click();
+    await page.locator('.grid a[href="/universal?framework=internal-policy"]').click();
+    await addUniversalCriterion("Synthetic policy review");
+    await page.locator('.grid a[href="/universal?framework=contract-obligation"]').click();
+    await addUniversalCriterion("Synthetic contract review");
     await page.getByRole("link",{name:"CMMC workbench",exact:true}).click();
     await page.getByText("Not sure which level to choose?", {exact: true}).click();
     await page.getByText(/Your actual obligation comes from your contract/).waitFor();
@@ -263,6 +283,7 @@ try {
     await forwardedPage.goto(first.privateUrl.replace("127.0.0.1", "[::1]"), {
         waitUntil: "domcontentloaded"
     });
+    await forwardedPage.getByRole("link", {name: "CMMC workbench", exact: true}).click();
     await forwardedPage.getByRole("heading", {name: /^Requirement /}).waitFor();
     await forwardedPage.locator(".control").nth(1).click();
     await recordGap(forwardedPage);
