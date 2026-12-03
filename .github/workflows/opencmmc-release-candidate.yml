@@ -362,7 +362,8 @@ jobs:
           path: dist
       - name: Report unavailable candidate artifacts
         if: ${{ failure() && steps.download-candidate.outcome == 'failure' }}
-        run: echo "::error::ARTIFACT_INTEGRITY_FAILED: candidate artifacts could not be downloaded"
+        run: |
+          echo "::error::ARTIFACT_INTEGRITY_FAILED: candidate artifacts could not be downloaded"
       - name: Require successful exact-source CI and CodeQL
         shell: bash
         env:
