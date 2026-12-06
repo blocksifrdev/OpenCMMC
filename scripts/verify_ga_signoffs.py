@@ -14,6 +14,8 @@ import stat
 import subprocess
 import sys
 
+from release_artifacts import ARCHIVE_SUFFIXES, CHECKSUM_METADATA, archive_names
+
 SCHEMA = "opencmmc.ga.signoff.v1"
 ROLES = ("independent-security", "cmmc-methodology", "chromebook-acceptance",
          "airgap-acceptance", "accessibility-review", "release-owner")
@@ -54,11 +56,14 @@ def archive_fingerprint(folder, version):
     """Digest only the *four actual archive hashes*, not volatile signing data."""
     if version != "v1.0.0":
         raise GateFailure("GA verifier only supports exact v1.0.0")
-    expected = set()
-    for system in ("linux", "windows"):
-        for arch in ("amd64", "arm64"):
-            ext = ".zip" if system == "windows" else ".tar.gz"
-            expected.add(f"opencmmc-{version}-{system}-{arch}{ext}")
+    expected = set(archive_names(version))
+    present = {
+        path.name for path in folder.iterdir()
+        if path.name.endswith(ARCHIVE_SUFFIXES)
+    }
+    unexpected = present - expected
+    if unexpected:
+        raise GateFailure(f"unexpected GA archive: {sorted(unexpected)[0]}")
     lines = safe_file(folder / "SHA256SUMS", 4096).decode("ascii").splitlines()
     sums = {}
     for line in lines:
@@ -69,8 +74,11 @@ def archive_fingerprint(folder, version):
         if name in sums:
             raise GateFailure("duplicate digest in SHA256SUMS")
         sums[name] = digest
-    if not expected.issubset(sums):
+    if expected - set(sums):
         raise GateFailure("one or more exact GA archive digests are missing")
+    unexpected = set(sums) - expected - CHECKSUM_METADATA
+    if unexpected:
+        raise GateFailure(f"unexpected GA checksum entry: {sorted(unexpected)[0]}")
     normalized = []
     for name in sorted(expected):
         p = folder / name

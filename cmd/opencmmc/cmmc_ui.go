@@ -3,6 +3,7 @@ package main
 // A self-contained, loopback-only browser interface for the offline CMMC workbench.
 // It deliberately does not claim certification, authorized assessment, or SPRS submission.
 import (
+    "crypto/hmac"
     "crypto/rand"
     "crypto/sha256"
     "crypto/subtle"
@@ -79,17 +80,7 @@ func initUIRoot(root string) (string,error) {
 }
 func uiWriteJSON(path string, v any) error {
     blob,err:=json.MarshalIndent(v,"","  ");if err!=nil{return err}
-    if st,e:=os.Lstat(path);e==nil {
-        if !st.Mode().IsRegular(){return errors.New("refusing to replace nonregular workspace")}
-    } else if !os.IsNotExist(e){return e}
-    temp,err:=os.CreateTemp(filepath.Dir(path),".opencmmc-*.tmp")
-    if err!=nil{return err}
-    defer os.Remove(temp.Name())
-    if err=temp.Chmod(0600);err!=nil{temp.Close();return err}
-    if _,err=temp.Write(append(blob,'\n'));err!=nil{temp.Close();return err}
-    if err=temp.Sync();err!=nil{temp.Close();return err}
-    if err=temp.Close();err!=nil{return err}
-    return os.Rename(temp.Name(),path)
+    return writeSafe(path,append(blob,'\n'))
 }
 func uiReadJSON(path string, v any) error {
     st,err:=os.Lstat(path)
@@ -151,9 +142,14 @@ func localUIHostOK(host,port string) bool {
 // Browser cookies are scoped by host and path, not TCP port. Distinct
 // OpenCMMC instances on 127.0.0.1 must not overwrite each other's sessions.
 func (u *localUI) sessionCookieName() string {return "oc_session_p"+u.port}
+func (u *localUI) sessionCookieValue() string {
+    mac:=hmac.New(sha256.New,[]byte(u.secret))
+    _,_=io.WriteString(mac,"opencmmc-browser-session")
+    return hex.EncodeToString(mac.Sum(nil))
+}
 func (u *localUI) authorized(r *http.Request) bool {
     c,err:=r.Cookie(u.sessionCookieName())
-    return err==nil && subtle.ConstantTimeCompare([]byte(c.Value),[]byte(u.secret))==1
+    return err==nil && subtle.ConstantTimeCompare([]byte(c.Value),[]byte(u.sessionCookieValue()))==1
 }
 // formAuthFailure returns a stable diagnostic code, never a secret, Origin
 // value, cookie or submitted assessment content. No failed POST executes.
@@ -270,7 +266,8 @@ func localUIOriginDiagnostics(r *http.Request,port string) string {
 }
 func (u *localUI) formAuthFailure(r *http.Request) string {
     if r.Method!="POST" || !u.authorized(r) {return "SESSION_INVALID"}
-    if !localUIBrowserOriginOK(r,u.port) {
+    if !localUIBrowserOriginOK(r,u.port) ||
+       (r.URL.Path=="/export" && r.Header.Get("Origin")=="" && r.Header.Get("Sec-Fetch-Site")!="same-origin") {
         return "ORIGIN_MISMATCH"
     }
     contentType:=r.Header.Get("Content-Type")
@@ -278,7 +275,7 @@ func (u *localUI) formAuthFailure(r *http.Request) string {
        !strings.HasPrefix(contentType,"multipart/form-data") {
         return "UNSUPPORTED_FORM_TYPE"
     }
-    if subtle.ConstantTimeCompare([]byte(r.FormValue("csrf")),[]byte(u.secret))!=1 {
+    if subtle.ConstantTimeCompare([]byte(r.PostFormValue("csrf")),[]byte(u.secret))!=1 {
         return "FORM_TOKEN_EXPIRED"
     }
     return ""
@@ -310,7 +307,7 @@ func (u *localUI) ServeHTTP(w http.ResponseWriter,r *http.Request) {
         // on the immediate redirect, producing an unauthorized workbench page.
         // Lax permits the safe top-level GET bootstrap while session + exact
         // Origin + CSRF requirements continue to guard all state-changing POSTs.
-        http.SetCookie(w,&http.Cookie{Name:u.sessionCookieName(),Value:u.secret,Path:"/",HttpOnly:true,SameSite:http.SameSiteLaxMode})
+        http.SetCookie(w,&http.Cookie{Name:u.sessionCookieName(),Value:u.sessionCookieValue(),Path:"/",HttpOnly:true,SameSite:http.SameSiteLaxMode})
         http.Redirect(w,r,"/",http.StatusSeeOther);return
     }
     if !u.authorized(r){
@@ -372,7 +369,7 @@ func (u *localUI) ServeHTTP(w http.ResponseWriter,r *http.Request) {
     case r.Method=="POST" && r.URL.Path=="/import": err=u.importCSV(r)
     case r.Method=="POST" && r.URL.Path=="/decide": err=u.decide(r)
     case r.Method=="POST" && r.URL.Path=="/evidence": err=u.evidence(r)
-    case r.Method=="GET" && r.URL.Path=="/export": err=u.export(w,r)
+    case r.Method=="POST" && r.URL.Path=="/export": err=u.export(w,r)
     case r.Method=="GET" && r.URL.Path=="/handoff": err=u.viewHandoff(w,r)
     case r.Method=="POST" && r.URL.Path=="/handoff": err=u.prepareHandoff(w,r)
     default: http.NotFound(w,r);return
@@ -600,7 +597,7 @@ func cmmcUICommand(args []string,out io.Writer) error {
     fs.SetOutput(io.Discard)
     dir:=fs.String("data-dir","./opencmmc-workspace","private local assessment directory")
     port:=fs.Int("port",8765,"127.0.0.1-only port (1024..65535)")
-    autoOpen:=fs.Bool("open-browser",false,"open the private loopback URL in the default browser")
+    autoOpen:=fs.Bool("open-browser",false,"open the loopback address in the default browser")
     if err:=fs.Parse(args);err!=nil{return err}
     if fs.NArg()!=0{return errors.New("unexpected positional arguments")}
     if *port<1024 || *port>65535{return errors.New("port must be 1024..65535")}
@@ -615,8 +612,8 @@ func cmmcUICommand(args []string,out io.Writer) error {
     fmt.Fprintln(out,"Open this private URL on the same computer:",privateURL)
     fmt.Fprintln(out,"Keep the URL private. Press Ctrl+C to stop. Evidence remains in",root)
     if *autoOpen {
-        if err:=openLocalBrowser(privateURL);err!=nil {
-            fmt.Fprintln(out,"Could not launch the browser automatically; open the private URL manually:",err)
+        if err:=openLocalBrowser(fmt.Sprintf("http://127.0.0.1:%d/",*port));err!=nil {
+            fmt.Fprintln(out,"Could not launch the browser automatically:",err)
         }
     }
     return server.Serve(ln)
@@ -648,7 +645,7 @@ label{display:block;margin-top:12px;font-weight:600}form{padding:15px 0;border-t
 <p><button type="submit">Create assessment</button></p></form></section>
 {{else}}
 <section class="panel"><h2>{{.Scope}}</h2><p class="muted">{{.Summary}}</p>
-<div class="guide"><h3>Your progress</h3><p>{{.Reviewed}} of {{.Total}} requirements have reviewer decisions recorded. This is activity, not proof of compliance.</p><progress value="{{.Reviewed}}" max="{{.Total}}" aria-label="Requirements with reviewer decisions"></progress>{{if .NextID}}<p><a href="/?control={{.NextID}}">Suggested next review: {{if .NextTitle}}{{.NextTitle}}{{else}}{{.NextID}}{{end}}</a></p>{{else}}<p>Review the report with your team and confirm remaining obligations.</p>{{end}}</div><p><a href="/report">Read your readiness report</a> | <a href="#evidence-library">Your evidence library</a> | <a href="/export">Export local JSON findings</a> | <small>Take a copy of your progress. Results must be independently reviewed before external use.</small></p>
+<div class="guide"><h3>Your progress</h3><p>{{.Reviewed}} of {{.Total}} requirements have reviewer decisions recorded. This is activity, not proof of compliance.</p><progress value="{{.Reviewed}}" max="{{.Total}}" aria-label="Requirements with reviewer decisions"></progress>{{if .NextID}}<p><a href="/?control={{.NextID}}">Suggested next review: {{if .NextTitle}}{{.NextTitle}}{{else}}{{.NextID}}{{end}}</a></p>{{else}}<p>Review the report with your team and confirm remaining obligations.</p>{{end}}</div><p><a href="/report">Read your readiness report</a> | <a href="#evidence-library">Your evidence library</a></p><form method="post" action="/export"><input type="hidden" name="csrf" value="{{.CSRF}}"><button type="submit">Export local JSON findings</button> <small>Take a copy of your progress. Results must be independently reviewed before external use.</small></form>
 {{if .IsObjective}}
 <details><summary><strong>Import NIST assessment objectives from the official CSV (Level 2)</strong></summary>
 <p class="muted">Obtain the official NIST SP 800-171A supplemental CSV and expected digest independently, using an approved staging process. This importer does not reconcile the CSV with the authoritative PDF. Import is blocked after decisions have been recorded.</p>

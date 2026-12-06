@@ -13,7 +13,8 @@ import subprocess
 import tarfile
 import zipfile
 
-PLATFORMS = [('windows', 'amd64'), ('windows', 'arm64'), ('linux', 'amd64'), ('linux', 'arm64')]
+from release_artifacts import PLATFORMS, archive_name
+
 STAMP = (2026, 11, 2, 0, 0, 0)
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -101,12 +102,10 @@ def build(version, out_dir):
             files.append(archive_file('start-cmmc-demo.sh', (ROOT / 'scripts/start-cmmc-demo.sh').read_bytes(), 0o755))
             files.append(archive_file('start-cmmc-ui.sh', (ROOT / 'scripts/start-cmmc-ui.sh').read_bytes(), 0o755))
         files.append(archive_file('PACKAGE-MANIFEST.json', manifest_bytes([name for name, _, _ in files], name, version, goos, goarch)))
-        output = out_dir / f'{name}'
+        output = out_dir / archive_name(version, goos, goarch)
         if goos == 'windows':
-            output = Path(str(output) + '.zip')
             write_zip(output, files)
         else:
-            output = Path(str(output) + '.tar.gz')
             write_tar(output, files)
         outputs.append(output)
         stage.unlink()

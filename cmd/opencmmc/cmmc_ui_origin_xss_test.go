@@ -32,7 +32,7 @@ func TestUIOriginRejectedHeadersNeverReflected(t *testing.T) {
     req.Header.Set("Sec-Fetch-Site", "<private-site-marker>")
     req.Header.Set("Sec-Fetch-Mode", "<private-mode-marker>")
     req.Header.Set("Sec-Fetch-Dest", "<private-dest-marker>")
-    req.AddCookie(&http.Cookie{Name: u.sessionCookieName(), Value: u.secret})
+    req.AddCookie(&http.Cookie{Name: u.sessionCookieName(), Value: u.sessionCookieValue()})
     out := httptest.NewRecorder()
     u.ServeHTTP(out, req)
     if out.Code != http.StatusForbidden || out.Header().Get("X-OpenCMMC-Form-Diagnostic") != "ORIGIN_MISMATCH" {

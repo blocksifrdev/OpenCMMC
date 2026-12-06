@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -186,15 +188,39 @@ func writeSafe(path string, data []byte) error {
 	if err != nil {
 		return err
 	}
-	if st, err := os.Lstat(abs); err == nil {
+	root, err := os.OpenRoot(filepath.Dir(abs))
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	name := filepath.Base(abs)
+	if st, err := root.Lstat(name); err == nil {
 		if !st.Mode().IsRegular() {
 			return fmt.Errorf("refusing to overwrite nonregular path %s", path)
 		}
 	} else if !os.IsNotExist(err) {
 		return err
 	}
-	// Permission 0600: do not accidentally expose local evidence to other users.
-	return os.WriteFile(abs, data, 0600)
+
+	var random [16]byte
+	if _, err := rand.Read(random[:]); err != nil {
+		return err
+	}
+	temp := ".opencmmc-" + hex.EncodeToString(random[:]) + ".tmp"
+	f, err := root.OpenFile(temp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if err != nil {
+		return err
+	}
+	defer root.Remove(temp)
+	_, writeErr := f.Write(data)
+	if writeErr == nil {
+		writeErr = f.Sync()
+	}
+	if err := errors.Join(writeErr, f.Close()); err != nil {
+		return err
+	}
+	// Replace the directory entry itself; never open the destination for writing.
+	return root.Rename(temp, name)
 }
 func readReport(path string) (scan.Report, error) {
 	f, err := os.Open(path)

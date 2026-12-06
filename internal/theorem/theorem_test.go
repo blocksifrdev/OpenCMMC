@@ -1,7 +1,9 @@
 package theorem
 
 import (
+	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -100,5 +102,33 @@ func TestCandidateLimit(t *testing.T) {
 	}
 	if _, err := Evaluate(r); err == nil {
 		t.Fatal("excess candidates accepted")
+	}
+}
+
+func TestCombinedEvidencePlanWorkRejected(t *testing.T) {
+	r := request()
+	r.Variables = map[string][]string{}
+	for i := 0; i < 12; i++ {
+		r.Variables[fmt.Sprintf("v%d", i)] = []string{"true", "false"}
+	}
+	r.Evidence = nil
+	r.Obligations = nil
+	for i := 0; i < 100; i++ {
+		r.Obligations = append(r.Obligations, Obligation{
+			ID:  fmt.Sprintf("obligation-%d", i),
+			All: []Atom{{Variable: "v0", Equals: "true"}},
+		})
+	}
+	r.Candidates = nil
+	for i := 0; i < 12; i++ {
+		r.Candidates = append(r.Candidates, Candidate{
+			ID:             fmt.Sprintf("candidate-%d", i),
+			Atom:           Atom{Variable: "v0", Equals: "true"},
+			Cost:           1,
+			SourceToVerify: "bounded test source",
+		})
+	}
+	if _, err := Evaluate(r); err == nil || !strings.Contains(err.Error(), "theorem evaluation work budget exceeded") {
+		t.Fatalf("combined state/subset search accepted: %v", err)
 	}
 }

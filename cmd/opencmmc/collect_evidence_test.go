@@ -27,7 +27,7 @@ func TestProviderObservationImportBoundary(t *testing.T){
         if _,err=f.Write(data);err!=nil{t.Fatal(err)}
         if err=w.Close();err!=nil{t.Fatal(err)}
         req:=httptest.NewRequest(http.MethodPost,"http://127.0.0.1:8765/universal/provider-import",&b)
-        req.Header.Set("Content-Type",w.FormDataContentType());req.Header.Set("Origin",origin);req.AddCookie(&http.Cookie{Name:u.sessionCookieName(),Value:u.secret})
+        req.Header.Set("Content-Type",w.FormDataContentType());req.Header.Set("Origin",origin);req.AddCookie(&http.Cookie{Name:u.sessionCookieName(),Value:u.sessionCookieValue()})
         out:=httptest.NewRecorder();u.ServeHTTP(out,req);return out
     }
     // Denied imports must not attach data or change reviews.

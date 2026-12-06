@@ -6,9 +6,9 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"os"
 	"time"
 
+	"github.com/blocksifrdev/OpenCMMC/internal/boundedfile"
 	"github.com/blocksifrdev/OpenCMMC/internal/cmmc"
 )
 
@@ -75,12 +75,9 @@ func cmmcCommand(args []string, out io.Writer) error {
 		if *input == "" || *root == "" {
 			return errors.New("--input and --evidence-dir required")
 		}
-		b, err := os.ReadFile(*input)
+		b, err := boundedfile.Read(*input, 4<<20)
 		if err != nil {
 			return err
-		}
-		if len(b) > 4<<20 {
-			return errors.New("workspace exceeds 4 MiB")
 		}
 		var w cmmc.Workspace
 		if err = json.Unmarshal(b, &w); err != nil {

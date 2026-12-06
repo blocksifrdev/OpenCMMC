@@ -35,10 +35,11 @@ python3 scripts/verify_ga_signoffs.py \
 ```
 
 This prints one stable SHA-256 fingerprint derived from four independently
-validated portable archive hashes. Unlike the full `SHA256SUMS` file, this
-fingerprint is unchanged if the signed SBOM/provenance bundles differ between
-otherwise byte-identical builds. The verifier does not assume two builds are
-reproducible; it compares the final four archive hashes with the signatures.
+validated portable archive hashes. `SHA256SUMS` must include all four
+canonical archive names and may also include the fixed SBOM and Sigstore
+metadata names. Only archive hashes enter the approval fingerprint. The verifier does not assume two
+builds are reproducible; it compares the final four archive hashes with the
+signatures.
 
 Store each **private review report** in separately authorized storage, not
 GitHub, and compute the report's SHA-256. Do not transfer CUI, security
