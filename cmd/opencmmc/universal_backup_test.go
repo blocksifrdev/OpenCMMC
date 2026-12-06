@@ -94,7 +94,7 @@ func TestUniversalBrowserBackupAndRestore(t *testing.T){
         if err=form.Close();err!=nil{t.Fatal(err)}
         req:=httptest.NewRequest(http.MethodPost,"http://127.0.0.1:8765/universal/restore",&b)
         req.Header.Set("Content-Type",form.FormDataContentType());req.Header.Set("Origin","http://127.0.0.1:8765")
-        req.AddCookie(&http.Cookie{Name:ui.sessionCookieName(),Value:ui.secret})
+        req.AddCookie(&http.Cookie{Name:ui.sessionCookieName(),Value:ui.sessionCookieValue()})
         out:=httptest.NewRecorder();ui.ServeHTTP(out,req);return out
     }
     dest:=testUI(t)

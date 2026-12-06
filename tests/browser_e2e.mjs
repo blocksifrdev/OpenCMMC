@@ -99,7 +99,7 @@ async function recordGap(page) {
 
 async function exportJSON(page) {
     const awaiting = page.waitForEvent("download");
-    await page.getByRole("link", {name: "Export local JSON findings"}).click();
+    await page.getByRole("button", {name: "Export local JSON findings"}).click();
     const download = await awaiting;
     const localPath = await download.path();
     const raw = await readFile(localPath, "utf8");

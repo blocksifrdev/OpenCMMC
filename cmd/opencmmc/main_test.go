@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -49,5 +50,35 @@ func TestFailOnObservedGap(t *testing.T) {
 	}
 	if err := run([]string{"scan", "--path", root, "--fail-on-gap"}, new(bytes.Buffer)); err == nil {
 		t.Fatal("expected gap failure")
+	}
+}
+
+func TestWriteSafeUsesPrivateReplacement(t *testing.T) {
+	dir := t.TempDir()
+	dst := filepath.Join(dir, "report.json")
+	original := filepath.Join(dir, "original.json")
+	if err := os.WriteFile(original, []byte("original"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(original, dst); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeSafe(dst, []byte("replacement")); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(original); err != nil || string(data) != "original" {
+		t.Fatalf("hardlinked original changed: %q, %v", data, err)
+	}
+	if data, err := os.ReadFile(dst); err != nil || string(data) != "replacement" {
+		t.Fatalf("missing replacement: %q, %v", data, err)
+	}
+	if runtime.GOOS != "windows" {
+		info, err := os.Stat(dst)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info.Mode().Perm() != 0600 {
+			t.Fatalf("report mode = %o", info.Mode().Perm())
+		}
 	}
 }

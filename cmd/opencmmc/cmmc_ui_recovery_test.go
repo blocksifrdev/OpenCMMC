@@ -45,7 +45,7 @@ func TestUIRecoversInterruptedCreationWithoutOverwriting(t *testing.T) {
             if view.Code!=http.StatusOK {
                 t.Fatalf("recovered workspace not viewable: %d %s",view.Code,view.Body.String())
             }
-            export:=uiRequest(t,u,http.MethodGet,"/export",nil,true,"")
+            export:=uiRequest(t,u,"POST","/export",url.Values{"csrf":{u.secret}},true,"http://127.0.0.1:8765")
             if export.Code!=http.StatusOK {
                 t.Fatalf("recovered workspace not exportable: %d %s",export.Code,export.Body.String())
             }

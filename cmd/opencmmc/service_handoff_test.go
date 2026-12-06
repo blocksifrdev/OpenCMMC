@@ -71,7 +71,7 @@ func TestHandoffServiceConsentAndPrivacy(t *testing.T) {
             if id,ok:=m["request_id"].(string);!ok || len(id)!=36 || !strings.HasPrefix(id,"osh_") {
                 t.Fatalf("invalid random reference: %v",m["request_id"])
             }
-            free:=uiRequest(t,u,"GET","/export",nil,true,"")
+            free:=uiRequest(t,u,"POST","/export",url.Values{"csrf":{u.secret}},true,"http://127.0.0.1:8765")
             if free.Code!=http.StatusOK {t.Fatalf("free export broken: %d",free.Code)}
             if strings.Contains(free.Body.String(),"requested_workflow") {
                 t.Fatal("commercial handoff modified the free readiness report")

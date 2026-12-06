@@ -21,6 +21,7 @@ const (
 	Unknown             = "UNKNOWN"
 	maxStates           = 4096
 	maxCandidates       = 12
+	maxEvaluationWork   = 10_000_000
 )
 
 type Atom struct {
@@ -91,6 +92,56 @@ type Report struct {
 }
 
 type state map[string]string
+
+func evaluationWithinBudget(r Request, states int) bool {
+	remaining := uint64(maxEvaluationWork)
+	consume := func(factors ...uint64) bool {
+		work := uint64(1)
+		for _, factor := range factors {
+			if factor != 0 && work > remaining/factor {
+				return false
+			}
+			work *= factor
+		}
+		remaining -= work
+		return true
+	}
+
+	// Bound state construction, evidence filtering, and obligation checks even
+	// when the request does not ask for candidate evidence planning.
+	if !consume(uint64(states), uint64(len(r.Variables))) ||
+		!consume(uint64(states), uint64(len(r.Evidence))) {
+		return false
+	}
+	for _, obligation := range r.Obligations {
+		if !consume(uint64(states), uint64(len(obligation.All))) {
+			return false
+		}
+	}
+
+	candidates := uint64(len(r.Candidates))
+	if candidates == 0 {
+		return true
+	}
+	subsets := (uint64(1) << uint(candidates)) - 1
+	subsetsPerCandidate := uint64(1) << uint(candidates-1)
+
+	// findPlan examines every candidate for every subset and obligation.
+	if !consume(uint64(len(r.Obligations)), subsets, candidates) {
+		return false
+	}
+	// Across all subsets, each candidate appears in exactly half of them.
+	if !consume(uint64(states), uint64(len(r.Obligations)), candidates, subsetsPerCandidate) {
+		return false
+	}
+	// A subset that matches a state may inspect every atom in its claim.
+	for _, obligation := range r.Obligations {
+		if !consume(uint64(states), subsets, uint64(len(obligation.All))) {
+			return false
+		}
+	}
+	return true
+}
 
 func Validate(r Request) error {
 	if !compatibleTheoremSchema(r.SchemaVersion) {
@@ -180,6 +231,11 @@ func Validate(r Request) error {
 		if c.Cost < 1 || c.Cost > 1000000 || strings.TrimSpace(c.SourceToVerify) == "" || len(c.SourceToVerify) > 1024 {
 			return fmt.Errorf("candidate %s needs cost 1..1000000 and source_to_verify", c.ID)
 		}
+	}
+	// Bound the worst-case evaluation before any states are materialized so
+	// individually valid dimensions cannot multiply into excessive work.
+	if !evaluationWithinBudget(r, product) {
+		return fmt.Errorf("theorem evaluation work budget exceeded: maximum %d work units", maxEvaluationWork)
 	}
 	return nil
 }

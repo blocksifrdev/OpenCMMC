@@ -50,7 +50,7 @@ func TestOptionalServicesOnlyAfterWorkspaceAndNoAutomaticTransfer(t *testing.T) 
         t.Fatal("external scripts/requests must stay blocked")
     }
 
-    exp:=uiRequest(t,u,"GET","/export",nil,true,"")
+    exp:=uiRequest(t,u,"POST","/export",url.Values{"csrf":{u.secret}},true,"http://127.0.0.1:8765")
     if exp.Code!=http.StatusOK {t.Fatalf("export: %d",exp.Code)}
     var report cmmc.Report
     if err:=json.Unmarshal(exp.Body.Bytes(),&report);err!=nil {t.Fatal(err)}

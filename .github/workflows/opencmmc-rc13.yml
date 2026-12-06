@@ -81,8 +81,16 @@ jobs:
           if gh release view v1.0.0-rc.13 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "Release exists; refusing replacement"; exit 1
           fi
+          archive_names_output="$(python3 scripts/verify_distribution.py \
+            --version v1.0.0-rc.13 --print-archive-names)"
+          mapfile -t archive_names <<< "$archive_names_output"
+          test "${#archive_names[@]}" -eq 4
+          archives=()
+          for name in "${archive_names[@]}"; do
+            archives+=("dist/$name")
+          done
           gh release create v1.0.0-rc.13 \
-            dist/opencmmc-v1.0.0-rc.13-*.zip dist/opencmmc-v1.0.0-rc.13-*.tar.gz \
+            "${archives[@]}" \
             dist/SHA256SUMS dist/SHA256SUMS.sha256 dist/SBOM.spdx.json \
             dist/opencmmc-provenance.sigstore.json dist/opencmmc-sbom.sigstore.json \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \

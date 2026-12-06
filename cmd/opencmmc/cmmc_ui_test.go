@@ -29,7 +29,7 @@ func uiRequest(t *testing.T,u *localUI,method,path string,form url.Values,authen
         req=httptest.NewRequest(method,"http://127.0.0.1:8765"+path,strings.NewReader(form.Encode()))
         req.Header.Set("Content-Type","application/x-www-form-urlencoded")
     }else {req=httptest.NewRequest(method,"http://127.0.0.1:8765"+path,nil)}
-    if authenticated {req.AddCookie(&http.Cookie{Name:u.sessionCookieName(),Value:u.secret})}
+    if authenticated {req.AddCookie(&http.Cookie{Name:u.sessionCookieName(),Value:u.sessionCookieValue()})}
     if origin!=""{req.Header.Set("Origin",origin)}
     response:=httptest.NewRecorder()
     u.ServeHTTP(response,req)
@@ -44,7 +44,7 @@ func TestUILoopbackAuthenticationAndCSRF(t *testing.T){
     if r:=uiRequest(t,u,"POST","/create",url.Values{"scope":{"Demo"},"level":{"1"},"csrf":{u.secret}},true,"https://evil.example");r.Code!=http.StatusForbidden{t.Fatalf("cross-origin request: %d",r.Code)}
     r:=httptest.NewRecorder()
     badHost:=httptest.NewRequest("GET","http://evil.example:8765/",nil)
-    badHost.AddCookie(&http.Cookie{Name:u.sessionCookieName(),Value:u.secret})
+    badHost.AddCookie(&http.Cookie{Name:u.sessionCookieName(),Value:u.sessionCookieValue()})
     u.ServeHTTP(r,badHost)
     if r.Code!=http.StatusForbidden{t.Fatalf("host rebinding accepted: %d",r.Code)}
     if localUIHostOK("0.0.0.0:8765","8765")||localUIHostOK("127.0.0.1:8766","8765"){t.Fatal("unsafe binding accepted")}
@@ -88,7 +88,7 @@ func TestUILocalLevel1ReviewAndExport(t *testing.T){
     id:=ws.Controls[0].ID
     gap:=uiRequest(t,u,"POST","/decide",url.Values{"csrf":{u.secret},"control":{id},"decision":{"GAP"},"reviewer":{"Tester"},"rationale":{"Synthetic gap"}},true,"")
     if gap.Code!=http.StatusSeeOther{t.Fatalf("review: %d %s",gap.Code,gap.Body.String())}
-    export:=uiRequest(t,u,"GET","/export",nil,true,"")
+    export:=uiRequest(t,u,"POST","/export",url.Values{"csrf":{u.secret}},true,"http://127.0.0.1:8765")
     if export.Code!=http.StatusOK{t.Fatalf("export: %d %s",export.Code,export.Body.String())}
     var report cmmc.Report
     if err=json.Unmarshal(export.Body.Bytes(),&report);err!=nil{t.Fatal(err)}
@@ -111,7 +111,7 @@ func TestUIEvidenceUploadStoredLocally(t *testing.T){
     if err=multi.Close();err!=nil{t.Fatal(err)}
     req:=httptest.NewRequest("POST","http://127.0.0.1:8765/evidence",&body)
     req.Header.Set("Content-Type",multi.FormDataContentType())
-    req.AddCookie(&http.Cookie{Name:u.sessionCookieName(),Value:u.secret})
+    req.AddCookie(&http.Cookie{Name:u.sessionCookieName(),Value:u.sessionCookieValue()})
     result:=httptest.NewRecorder();u.ServeHTTP(result,req)
     if result.Code!=http.StatusSeeOther{t.Fatalf("upload: %d %s",result.Code,result.Body.String())}
     ws,err=u.readBasic();if err!=nil{t.Fatal(err)}
@@ -161,7 +161,7 @@ func TestUIBrowserBootstrapRecoveryOnChromeOS(t *testing.T) {
     cookieList:=bootstrap.Result().Cookies()
     if len(cookieList)!=1 {t.Fatalf("expected exactly one session cookie: %d",len(cookieList))}
     cookie:=cookieList[0]
-    if cookie.Name!=u.sessionCookieName() || cookie.Value!=u.secret ||
+    if cookie.Name!=u.sessionCookieName() || cookie.Value!=u.sessionCookieValue() ||
        cookie.SameSite!=http.SameSiteLaxMode || !cookie.HttpOnly ||
        cookie.Path!="/" {
         t.Fatalf("unexpected bootstrap cookie attributes: %+v",cookie)
@@ -211,7 +211,7 @@ func TestUIFormDiagnosticsNoTokenLeakAndNoCrossOriginExecution(t *testing.T) {
             req:=httptest.NewRequest(http.MethodPost,"http://127.0.0.1:8765/create",strings.NewReader(tc.form.Encode()))
             if tc.contentType!="" {req.Header.Set("Content-Type",tc.contentType)} else {req.Header.Set("Content-Type","application/x-www-form-urlencoded")}
             if tc.origin!="" {req.Header.Set("Origin",tc.origin)}
-            req.AddCookie(&http.Cookie{Name:u.sessionCookieName(),Value:u.secret})
+            req.AddCookie(&http.Cookie{Name:u.sessionCookieName(),Value:u.sessionCookieValue()})
             out:=httptest.NewRecorder()
             u.ServeHTTP(out,req)
             if out.Code!=tc.wantStatus {t.Fatalf("got status %d, want %d: %s",out.Code,tc.wantStatus,out.Body.String())}
@@ -360,7 +360,7 @@ func TestUIChromeOSForwardedOriginCanCreateAssessment(t *testing.T) {
             if got:=post.Header().Get("X-OpenCMMC-Form-Diagnostic");got!="" {
                 t.Fatalf("successful request has failure diagnostic: %q",got)
             }
-            report:=uiRequest(t,u,"GET","/export",nil,true,"")
+            report:=uiRequest(t,u,"POST","/export",url.Values{"csrf":{u.secret}},true,"http://127.0.0.1:8765")
             if report.Code!=http.StatusOK {t.Fatalf("free local assessment export failed: %d",report.Code)}
             var output map[string]any
             if err:=json.Unmarshal(report.Body.Bytes(),&output);err!=nil {t.Fatal(err)}
@@ -408,7 +408,7 @@ func TestUICrostiniFetchMetadataSameOriginFormNavigation(t *testing.T) {
             req.Header.Set("Sec-Fetch-Site","same-origin")
             req.Header.Set("Sec-Fetch-Mode","navigate")
             req.Header.Set("Sec-Fetch-Dest","document")
-            req.AddCookie(&http.Cookie{Name:u.sessionCookieName(),Value:u.secret})
+            req.AddCookie(&http.Cookie{Name:u.sessionCookieName(),Value:u.sessionCookieValue()})
             result:=httptest.NewRecorder()
             u.ServeHTTP(result,req)
             if result.Code!=http.StatusSeeOther {
@@ -452,7 +452,7 @@ func TestUICrostiniFetchMetadataRejectsCrossSiteAndForgedNavigation(t *testing.T
             if tc.site!="" {req.Header.Set("Sec-Fetch-Site",tc.site)}
             if tc.mode!="" {req.Header.Set("Sec-Fetch-Mode",tc.mode)}
             if tc.dest!="" {req.Header.Set("Sec-Fetch-Dest",tc.dest)}
-            if tc.authenticated {req.AddCookie(&http.Cookie{Name:u.sessionCookieName(),Value:u.secret})}
+            if tc.authenticated {req.AddCookie(&http.Cookie{Name:u.sessionCookieName(),Value:u.sessionCookieValue()})}
             result:=httptest.NewRecorder()
             u.ServeHTTP(result,req)
             if result.Code!=tc.wantStatus {
@@ -486,7 +486,7 @@ func TestUIAllowlistedLocalOriginNotVetoedByFetchMetadata(t *testing.T) {
                 if site!="" {req.Header.Set("Sec-Fetch-Site",site)}
                 req.Header.Set("Sec-Fetch-Mode","navigate")
                 req.Header.Set("Sec-Fetch-Dest","document")
-                req.AddCookie(&http.Cookie{Name:u.sessionCookieName(),Value:u.secret})
+                req.AddCookie(&http.Cookie{Name:u.sessionCookieName(),Value:u.sessionCookieValue()})
                 result:=httptest.NewRecorder()
                 u.ServeHTTP(result,req)
                 if result.Code!=http.StatusSeeOther {
@@ -509,7 +509,7 @@ func TestUIOriginDiagnosticIsSafeAndCrossSiteStillRejected(t *testing.T) {
     req.Header.Set("Sec-Fetch-Site","none")
     req.Header.Set("Sec-Fetch-Mode","navigate")
     req.Header.Set("Sec-Fetch-Dest","document")
-    req.AddCookie(&http.Cookie{Name:u.sessionCookieName(),Value:u.secret})
+    req.AddCookie(&http.Cookie{Name:u.sessionCookieName(),Value:u.sessionCookieValue()})
     out:=httptest.NewRecorder()
     u.ServeHTTP(out,req)
     if out.Code!=http.StatusForbidden || out.Header().Get("X-OpenCMMC-Form-Diagnostic")!="ORIGIN_MISMATCH" {
@@ -534,11 +534,28 @@ func TestUIOriginDiagnosticIsSafeAndCrossSiteStillRejected(t *testing.T) {
     cross.Header.Set("Content-Type","application/x-www-form-urlencoded")
     cross.Header.Set("Origin","http://127.0.0.1:8765")
     cross.Header.Set("Sec-Fetch-Site","cross-site")
-    cross.AddCookie(&http.Cookie{Name:u.sessionCookieName(),Value:u.secret})
+    cross.AddCookie(&http.Cookie{Name:u.sessionCookieName(),Value:u.sessionCookieValue()})
     blocked:=httptest.NewRecorder()
     u.ServeHTTP(blocked,cross)
     if blocked.Code!=http.StatusForbidden ||
        !strings.Contains(blocked.Header().Get("X-OpenCMMC-Origin-Classification"),"fetch-site=cross-site") {
         t.Fatal("explicit cross-site request must remain blocked with safe classification")
     }
+}
+
+func TestUIExportRequiresTrustedPost(t *testing.T) {
+    u:=testUI(t)
+    origin:="http://127.0.0.1:8765"
+    form:=url.Values{"csrf":{u.secret},"scope":{"Synthetic export"},"level":{"1"}}
+    if r:=uiRequest(t,u,"POST","/create",form,true,origin);r.Code!=http.StatusSeeOther{t.Fatalf("create: %d",r.Code)}
+    export:=url.Values{"csrf":{u.secret}}
+    for _,tc:=range []struct{method,origin string;code int}{
+        {"GET","",http.StatusNotFound},
+        {"POST","",http.StatusForbidden},
+        {"POST","https://outside.invalid",http.StatusForbidden},
+    } {
+        r:=uiRequest(t,u,tc.method,"/export",export,true,tc.origin)
+        if r.Code!=tc.code || r.Header().Get("Content-Disposition")!=""{t.Fatalf("%s %q: %d",tc.method,tc.origin,r.Code)}
+    }
+    if r:=uiRequest(t,u,"POST","/export",export,true,origin);r.Code!=http.StatusOK || r.Header().Get("Content-Disposition")==""{t.Fatalf("valid export: %d",r.Code)}
 }
